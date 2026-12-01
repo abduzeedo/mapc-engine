@@ -43,8 +43,10 @@ public struct LauncherStore: StoreProvider, Sendable {
     /// the window. Qt reads the older `QMLSCENE_DEVICE` first: with only `QT_QUICK_BACKEND`, the app still drew
     /// through Direct3D on the D3DMetal engine (2026-10-30). Games the EA app starts inherit both; they only
     /// change Qt Quick programs.
+    static let eaEnvironment = ["QT_QUICK_BACKEND": "software", "QMLSCENE_DEVICE": "softwarecontext"]
+
     var launcherEnvironment: [String: String] {
-        kind == .ea ? ["QT_QUICK_BACKEND": "software", "QMLSCENE_DEVICE": "softwarecontext"] : [:]
+        kind == .ea ? Self.eaEnvironment : [:]
     }
 
     /// The launcher's own executable inside the environment.

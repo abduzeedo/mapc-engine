@@ -101,4 +101,46 @@ import Testing
         #expect(text.contains("-applaunch\n123\n-dx11\nargument with spaces\n"))
         #expect(text.contains("engine=test"))
     }
+
+    @Test func steamIncludesEAQtQuickSoftwareEnvironment() async throws {
+        defer { cleanup() }
+        #expect(SteamProvider.webEngineEnvironment["QT_QUICK_BACKEND"] == "software")
+        #expect(SteamProvider.webEngineEnvironment["QMLSCENE_DEVICE"] == "softwarecontext")
+        let engine = try engine()
+        try FileManager.default.createDirectory(at: engine.wine.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: steam.bottle.driveC.appendingPathComponent("windows"), withIntermediateDirectories: true)
+        try "#!/bin/sh\nprintf '%s:%s\\n' \"$QT_QUICK_BACKEND\" \"$QMLSCENE_DEVICE\"\n"
+            .write(to: engine.wine, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: engine.wine.path)
+        for file in Engine.coreFiles where file != "bin/wine" {
+            let url = engine.wineRoot.appendingPathComponent(file)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data().write(to: url)
+        }
+        let process = try steam.play(Game(store: .steam, storeID: "1222700", title: "A Way Out", isInstalled: true),
+                                   engine: engine, profile: LaunchProfile())
+        for _ in 0..<100 where process.isRunning { try await Task.sleep(for: .milliseconds(10)) }
+        let text = try String(contentsOf: process.logURL, encoding: .utf8)
+        #expect(text.contains("software:softwarecontext"))
+    }
+
+    @Test func prepareSkipsMissingBottleAndAddsEASigningRootsWhenBottleExists() async throws {
+        defer { cleanup() }
+        let engine = try engine()
+        try FileManager.default.createDirectory(at: engine.wine.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let log = root.appendingPathComponent("wine-calls.log")
+        try "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"\(log.path)\"\n"
+            .write(to: engine.wine, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: engine.wine.path)
+
+        await steam.prepare(engine: engine)
+        #expect(!FileManager.default.fileExists(atPath: log.path))
+
+        try FileManager.default.createDirectory(at: steam.bottle.driveC.appendingPathComponent("windows/mono/mono-2.0"),
+                                                withIntermediateDirectories: true)
+        await steam.prepare(engine: engine)
+        let calls = try String(contentsOf: log, encoding: .utf8)
+        #expect(calls.contains("4EB6D578499B1CCF5F581EAD56BE3D9B6744A5E5"))
+        #expect(calls.contains("3679CA35668772304D30A5FB873B0FA77BB70D54"))
+    }
 }
