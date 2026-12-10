@@ -4,6 +4,7 @@ import Foundation
 public enum KnownIssues {
     public static let builtIn: [String: String] = [
         "epic:Fortnite": "Fortnite uses kernel-level anti-cheat that doesn't run on macOS.",
+        "epic:Calluna": "Keep Graphics on Automatic or D3DMetal: MaPC then starts Control's DirectX 12 version. With DXVK the menu shows but the game itself stays black, because some of its shaders can't be translated to Metal.",
     ]
 
     /// Vulkan games whose shaders MoltenVK can't turn into Metal, by `Game.id`. Detroit: Become Human draws with Vulkan
