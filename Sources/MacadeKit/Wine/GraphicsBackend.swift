@@ -47,9 +47,12 @@ public enum GraphicsBackend: String, Codable, Sendable, CaseIterable {
     /// compile about a thousand of its pipelines (Metal rejects the translated shaders), so Batman has no cape.
     public static let dxmtGames: Set<String> = ["epic:Cowbird", "steam:208650"]
 
-    /// DirectX 11 games that run on D3DMetal but crash on DXMT, by `Game.id`. Assassin's Creed Origins reaches the
-    /// menu on DXMT and crashes a minute or two after entering the game world (user report, MaPC 1.1.13).
-    public static let d3dMetalGames: Set<String> = ["steam:582160"]
+    /// Games that go to D3DMetal on Automatic, by `Game.id`. Assassin's Creed Origins (DirectX 11) reaches the menu on
+    /// DXMT and crashes a minute or two after entering the game world (user report, MaPC 1.1.13). Control (Epic): on
+    /// DXVK about fifty of its pixel shaders fail to build (they read the sample mask, which MoltenVK turns into Metal
+    /// that doesn't compile), so the menu draws and the game is black (MaPC 1.1.39, 2026-12-10); it starts its DirectX
+    /// 12 program on D3DMetal (`DirectXPicker`).
+    public static let d3dMetalGames: Set<String> = ["steam:582160", "epic:Calluna"]
 
     /// Extra `WINEDLLOVERRIDES` entries and environment for this backend.
     var overrides: [String] {
