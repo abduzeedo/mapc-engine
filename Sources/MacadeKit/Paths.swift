@@ -86,7 +86,14 @@ public struct Paths: Sendable {
         logs.appendingPathComponent(gameID.replacingOccurrences(of: ":", with: "-"), isDirectory: true)
     }
 
-    /// Default location for installed games.
+    /// The folder games are installed into, inside the games folder (`defaultGamesFolder`, or the one the user
+    /// picked): `YourGames/<Store>/<Game>`.
+    public static let yourGamesFolderName = "YourGames"
+    public static func yourGames(in gamesFolder: URL) -> URL {
+        gamesFolder.appendingPathComponent(yourGamesFolderName, isDirectory: true)
+    }
+
+    /// Default location for installed games (the folder `YourGames` goes in).
     public var defaultGamesFolder: URL {
         let games = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Games", isDirectory: true)
         return Self.current(games.appendingPathComponent("MaPC", isDirectory: true),

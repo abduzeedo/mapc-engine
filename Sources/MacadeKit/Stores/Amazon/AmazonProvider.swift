@@ -44,7 +44,10 @@ public struct AmazonProvider: StoreProvider, Sendable {
 
     public var nile: URL { paths.tools.appendingPathComponent("nile") }
     public var bottle: Bottle { Bottle(kind: .amazon, paths: paths) }
-    public var gamesFolder: URL { (gamesRoot ?? paths.defaultGamesFolder).appendingPathComponent("Amazon", isDirectory: true) }
+    /// Where new installs go: `<games folder>/YourGames/Amazon`.
+    public var gamesFolder: URL { Paths.yourGames(in: gamesRoot ?? paths.defaultGamesFolder).appendingPathComponent("Amazon", isDirectory: true) }
+    /// Where installs went before `YourGames` existed. Games there keep working until they are moved.
+    public var legacyGamesFolder: URL { (gamesRoot ?? paths.defaultGamesFolder).appendingPathComponent("Amazon", isDirectory: true) }
     /// Nile adds `nile` to `NILE_CONFIG_PATH`.
     var configFolder: URL { paths.amazonConfig.appendingPathComponent("nile", isDirectory: true) }
     var userFile: URL { configFolder.appendingPathComponent("current_user.json") }
@@ -184,6 +187,21 @@ public struct AmazonProvider: StoreProvider, Sendable {
         let r = try await ProcessRunner.run(nile, ["uninstall", game.storeID], environment: environment) { _ in }
         guard r.succeeded else { throw AmazonError.failed("Couldn't uninstall \(game.title).") }
         try? FileManager.default.removeItem(at: postInstallMarker(game.storeID))
+    }
+
+    /// Points Nile's record of the game at `folder`, where its files already are (`GamesMover`). Only the `path` of
+    /// the game's entry changes; whatever else Nile keeps there stays as it was.
+    public func relocate(_ game: Game, to folder: URL) async throws {
+        await NileQueue.shared.acquire()
+        defer { Task { await NileQueue.shared.release() } }
+        let data = (try? Data(contentsOf: installedFile)) ?? Data()
+        guard var entries = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]],
+              let index = entries.firstIndex(where: { $0["id"] as? String == game.storeID }) else {
+            throw AmazonError.failed("Nile has no record of \(game.title).")
+        }
+        entries[index]["path"] = folder.path
+        let out = try JSONSerialization.data(withJSONObject: entries, options: [.prettyPrinted, .withoutEscapingSlashes])
+        try out.write(to: installedFile, options: .atomic)
     }
 
     /// Starts the game's `fuel.json` command in the Amazon environment, with the variables Amazon's

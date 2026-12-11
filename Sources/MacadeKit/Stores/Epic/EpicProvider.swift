@@ -36,7 +36,10 @@ public struct EpicProvider: StoreProvider, Sendable {
 
     public var legendary: URL { paths.tools.appendingPathComponent("legendary") }
     public var bottle: Bottle { Bottle(kind: .epic, paths: paths) }
-    public var gamesFolder: URL { (gamesRoot ?? paths.defaultGamesFolder).appendingPathComponent("Epic", isDirectory: true) }
+    /// Where new installs go: `<games folder>/YourGames/Epic`.
+    public var gamesFolder: URL { Paths.yourGames(in: gamesRoot ?? paths.defaultGamesFolder).appendingPathComponent("Epic", isDirectory: true) }
+    /// Where installs went before `YourGames` existed. Games there keep working until they are moved.
+    public var legacyGamesFolder: URL { (gamesRoot ?? paths.defaultGamesFolder).appendingPathComponent("Epic", isDirectory: true) }
     public var isLegendaryInstalled: Bool { FileManager.default.isExecutableFile(atPath: legendary.path) }
     public var isSignedIn: Bool { FileManager.default.fileExists(atPath: paths.legendaryConfig.appendingPathComponent("user.json").path) }
 
@@ -175,6 +178,13 @@ public struct EpicProvider: StoreProvider, Sendable {
     public func uninstall(_ game: Game) async throws {
         let r = try await run(Self.apiTimeoutArguments + ["uninstall", game.storeID, "-y"])
         guard r.succeeded else { throw EpicError.commandFailed("Couldn't uninstall \(game.title).") }
+    }
+
+    /// Points legendary's database at `folder`, where the game's files already are (`GamesMover` moved them):
+    /// `--skip-move` rewrites the record only. legendary keeps the game's folder name and swaps the base path.
+    public func relocate(_ game: Game, to folder: URL) async throws {
+        let r = try await run(["move", game.storeID, folder.deletingLastPathComponent().path, "--skip-move"])
+        guard r.succeeded else { throw EpicError.commandFailed("Couldn't update the Epic helper's record of \(game.title).") }
     }
 
     /// Launches through Legendary with Macade's Wine, so Epic's own auth tokens never touch our logs.
