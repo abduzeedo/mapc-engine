@@ -38,7 +38,10 @@ public struct GOGProvider: StoreProvider, Sendable {
 
     public var gogdl: URL { paths.tools.appendingPathComponent("gogdl") }
     public var bottle: Bottle { Bottle(kind: .gog, paths: paths) }
-    public var gamesFolder: URL { (gamesRoot ?? paths.defaultGamesFolder).appendingPathComponent("GOG", isDirectory: true) }
+    /// Where new installs go: `<games folder>/YourGames/GOG`.
+    public var gamesFolder: URL { Paths.yourGames(in: gamesRoot ?? paths.defaultGamesFolder).appendingPathComponent("GOG", isDirectory: true) }
+    /// Where installs went before `YourGames` existed. Games there keep working until they are moved.
+    public var legacyGamesFolder: URL { (gamesRoot ?? paths.defaultGamesFolder).appendingPathComponent("GOG", isDirectory: true) }
     var authFile: URL { paths.gogConfig.appendingPathComponent("auth.json") }
     var installedFile: URL { paths.gogConfig.appendingPathComponent("installed.json") }
     var artworkFile: URL { paths.gogConfig.appendingPathComponent("artwork.json") }
@@ -168,8 +171,9 @@ public struct GOGProvider: StoreProvider, Sendable {
     public func uninstall(_ game: Game) throws {
         var installed = loadInstalled()
         if let entry = installed.games[game.storeID] {
-            // Only ever delete inside Macade's GOG folder.
-            if entry.path.standardizedFileURL.path.hasPrefix(gamesFolder.standardizedFileURL.path + "/") {
+            // Only ever delete inside Macade's GOG folder (`YourGames`, or where games were installed before it).
+            let target = entry.path.standardizedFileURL.path
+            if [gamesFolder, legacyGamesFolder].contains(where: { target.hasPrefix($0.standardizedFileURL.path + "/") }) {
                 try FileManager.default.removeItem(at: entry.path)
             }
             installed.games[game.storeID] = nil
@@ -196,6 +200,14 @@ public struct GOGProvider: StoreProvider, Sendable {
         return try runner.run(engine: engine, bottle: bottle, executable: exe.path,
                               arguments: task.arguments + profile.extraArguments,
                               workingDirectory: workDir, profile: profile, logID: game.id, onExit: onExit)
+    }
+
+    /// Points MaPC's record of the game at `folder`, where its files already are (`GamesMover`).
+    public func relocate(_ game: Game, to folder: URL) throws {
+        var installed = loadInstalled()
+        guard installed.games[game.storeID] != nil else { throw GOGError.failed("MaPC has no record of \(game.title).") }
+        installed.games[game.storeID]?.path = folder
+        try saveInstalled(installed)
     }
 
     // MARK: Helpers

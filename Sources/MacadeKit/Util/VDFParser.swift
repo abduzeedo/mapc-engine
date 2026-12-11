@@ -129,3 +129,33 @@ public enum VDFParser {
         }
     }
 }
+
+/// Writes the text KeyValues format the way Steam does: tabs for indentation, two tabs between a key and its value.
+public enum VDFWriter {
+    /// Serializes the entries of `root` (the top level is an object of its entries).
+    public static func serialize(_ root: VDFValue) -> String {
+        guard let entries = root.entries else { return "" }
+        var out = ""
+        write(entries, depth: 0, into: &out)
+        return out
+    }
+
+    private static func write(_ entries: [(key: String, value: VDFValue)], depth: Int, into out: inout String) {
+        let tabs = String(repeating: "\t", count: depth)
+        for (key, value) in entries {
+            switch value {
+            case let .string(s):
+                out += "\(tabs)\"\(escape(key))\"\t\t\"\(escape(s))\"\n"
+            case let .object(children):
+                out += "\(tabs)\"\(escape(key))\"\n\(tabs){\n"
+                write(children, depth: depth + 1, into: &out)
+                out += "\(tabs)}\n"
+            }
+        }
+    }
+
+    private static func escape(_ s: String) -> String {
+        s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\n", with: "\\n").replacingOccurrences(of: "\t", with: "\\t")
+    }
+}
