@@ -55,7 +55,7 @@ import Testing
         let plan = try GamesMover.plan(games: [old, gog, there, steam, missing, notInstalled], yourGames: yourGames)
         #expect(plan.items.map(\.game.title).sorted() == ["GogGame", "OldGame"])
         #expect(plan.items.first { $0.game.title == "OldGame" }?.destination.path.hasSuffix("YourGames/Epic/OldGame") == true)
-        #expect(plan.skipped.map(\.title) == ["OldGame"])           // the one whose folder is gone
+        #expect(plan.skipped.map(\.title).sorted() == ["OldGame", "SteamGame"])   // folder gone; no Steam record
         #expect(plan.bytes > 0)
     }
 

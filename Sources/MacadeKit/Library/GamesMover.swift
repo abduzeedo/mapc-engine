@@ -21,14 +21,15 @@ public enum GamesMoveError: Error, LocalizedError, Equatable {
     static func bytes(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, countStyle: .file) }
 }
 
-/// Moves games installed by Epic, GOG and Amazon into `YourGames` (`Paths.yourGames`), whatever folder they were
+/// Moves games installed by Epic, GOG, Amazon and Steam into `YourGames` (`Paths.yourGames`), whatever folder they were
 /// installed in. Each game is moved on its own, and a game that fails stays exactly where it was and keeps working.
 ///
 /// Order, per game: the files are moved (a rename on the same drive; otherwise copied under a hidden name, checked
 /// against the original, then renamed); then the store's own record is pointed at the new folder; only then is the
 /// original deleted. A failure at any step undoes the steps before it.
 public enum GamesMover {
-    /// The stores whose games MaPC can move, and their folder inside `YourGames`.
+    /// The stores whose games sit in a folder of their own, and that folder inside `YourGames`. Steam is a library folder
+    /// with `steamapps/common` inside it, so it isn't here; see `destination(of:in:)`.
     public static func folderName(for store: StoreKind) -> String? {
         switch store {
         case .epic: "Epic"
@@ -40,7 +41,11 @@ public enum GamesMover {
 
     /// Where `game` belongs in `yourGames`: its store's folder, then its own folder's name. Nil for games MaPC doesn't move.
     public static func destination(of game: Game, in yourGames: URL) -> URL? {
-        guard game.isInstalled, let store = folderName(for: game.store), let source = game.installPath else { return nil }
+        guard game.isInstalled, let source = game.installPath else { return nil }
+        if game.store == .steam {
+            return SteamRelocation.libraryFolder(in: yourGames).appendingPathComponent("steamapps/common/\(source.lastPathComponent)", isDirectory: true)
+        }
+        guard let store = folderName(for: game.store) else { return nil }
         return yourGames.appendingPathComponent(store, isDirectory: true).appendingPathComponent(source.lastPathComponent, isDirectory: true)
     }
 
@@ -85,7 +90,7 @@ public enum GamesMover {
 
     // MARK: Plan
 
-    /// Lists the installed Epic, GOG and Amazon games that aren't in `yourGames` yet, and checks the drive.
+    /// Lists the installed Epic, GOG, Amazon and Steam games that aren't in `yourGames` yet, and checks the drive.
     public static func plan(games: [Game], yourGames: URL) throws -> Plan {
         let fm = FileManager.default
         let root = EnvironmentMover.canonical(yourGames)
@@ -109,6 +114,14 @@ public enum GamesMover {
             if source.standardizedFileURL.pathComponents.count < 4 || root.path.hasPrefix(from.path + "/") || to.path.hasPrefix(from.path + "/") {
                 skipped.append(.init(title: game.title, reason: "Its folder isn't safe to move."))
                 continue
+            }
+            if game.store == .steam {
+                if let reason = SteamRelocation.blocker(for: game) { skipped.append(.init(title: game.title, reason: reason)); continue }
+                // Wine stores the path as text, and a name with accents or symbols is where Steam games most often fail.
+                if !destination.path.unicodeScalars.allSatisfy({ $0.isASCII }) {
+                    skipped.append(.init(title: game.title, reason: "Steam games need a folder path with only plain letters, numbers and spaces."))
+                    continue
+                }
             }
             if fm.fileExists(atPath: destination.path) || !taken.insert(to.path.lowercased()).inserted {
                 skipped.append(.init(title: game.title, reason: "YourGames already has a folder named “\(source.lastPathComponent)”."))
