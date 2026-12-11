@@ -101,7 +101,7 @@ public struct SteamRelocation: Sendable {
                 let source = oldSteamapps.appendingPathComponent(relative), target = newSteamapps.appendingPathComponent(relative)
                 guard fm.fileExists(atPath: source.path), !fm.fileExists(atPath: target.path) else { continue }
                 try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-                let (undoStep, commitStep) = try Self.transfer(source, to: target)
+                let (undoStep, commitStep) = try GamesMover.transfer(source, to: target)
                 undo.append(undoStep); commit.append(commitStep)
             }
 
@@ -182,38 +182,9 @@ public struct SteamRelocation: Sendable {
         return result
     }
 
-    /// Moves a file or folder: a rename on the same drive; otherwise a checked copy, with the original deleted at `commit`.
-    private static func transfer(_ source: URL, to target: URL) throws -> (undo: () -> Void, commit: () -> Void) {
-        let fm = FileManager.default
-        let a = (try? source.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier as? NSObject
-        let b = (try? target.deletingLastPathComponent().resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier as? NSObject
-        if let a, let b, a == b {
-            try fm.moveItem(at: source, to: target)
-            return ({ try? fm.moveItem(at: target, to: source) }, {})
-        }
-        let r = try ProcessRunnerSync.run("/usr/bin/ditto", [source.path, target.path])
-        guard r else { throw GamesMoveError.copyFailed("couldn't copy \(source.lastPathComponent)") }
-        try GamesMover.verify(copy: target, of: source)
-        return ({ try? fm.removeItem(at: target) }, { try? fm.removeItem(at: source) })
-    }
-
     private static func backUpOnce(_ file: URL) throws {
         let fm = FileManager.default
         let backup = file.deletingLastPathComponent().appendingPathComponent(file.lastPathComponent + ".mapc-backup-yourgames")
         if fm.fileExists(atPath: file.path), !fm.fileExists(atPath: backup.path) { try fm.copyItem(at: file, to: backup) }
-    }
-}
-
-/// A blocking `Process` run, for the few small copies that happen inside a synchronous step.
-enum ProcessRunnerSync {
-    static func run(_ executable: String, _ arguments: [String]) throws -> Bool {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: executable)
-        p.arguments = arguments
-        p.standardOutput = FileHandle.nullDevice
-        p.standardError = FileHandle.nullDevice
-        try p.run()
-        p.waitUntilExit()
-        return p.terminationStatus == 0
     }
 }
