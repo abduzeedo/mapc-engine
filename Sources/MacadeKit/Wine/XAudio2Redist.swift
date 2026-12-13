@@ -21,11 +21,16 @@ public enum XAudio2Redist {
         let fm = FileManager.default
         return programs.compactMap { relative in
             let exe = installPath.appendingPathComponent(relative)
-            let folder = exe.deletingLastPathComponent()
+            let folder = Self.folder(of: relative, in: installPath)
             guard fm.fileExists(atPath: exe.path), fm.fileExists(atPath: folder.appendingPathComponent(dllName).path)
             else { return nil }
             return folder
         }
+    }
+
+    /// The program's folder, built without a trailing slash so it compares equal to other folder URLs.
+    static func folder(of relative: String, in installPath: URL) -> URL {
+        installPath.appendingPathComponent((relative as NSString).deletingLastPathComponent, isDirectory: false)
     }
 
     /// The engine's own 64-bit `xaudio2_9.dll`.
@@ -67,7 +72,7 @@ public enum XAudio2Redist {
         guard let installPath = game.installPath else { return [] }
         let fm = FileManager.default
         return programs.compactMap { relative -> URL? in
-            let folder = installPath.appendingPathComponent(relative).deletingLastPathComponent()
+            let folder = Self.folder(of: relative, in: installPath)
             let dll = folder.appendingPathComponent(dllName), backup = folder.appendingPathComponent(dllName + backupSuffix)
             guard fm.fileExists(atPath: backup.path) else { return nil }
             try? fm.removeItem(at: dll)
