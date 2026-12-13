@@ -168,6 +168,13 @@ import Testing
         #expect(GraphicsBackend.auto.resolved(d3dMetalAvailable: false, gameID: "steam:1259420") == .dxvk)
     }
 
+    @Test func marvelRivalsResolvesToD3DMetal() {
+        for id in ["epic:575efd0b5dd54429b035ffc8fe2d36d0", "steam:2767030"] {
+            #expect(GraphicsBackend.auto.resolved(d3dMetalAvailable: true, dxmtAvailable: true, gameID: id) == .d3dMetal)
+            #expect(GraphicsBackend.dxvk.resolved(d3dMetalAvailable: true, gameID: id) == .dxvk)
+        }
+    }
+
     @Test func missingDLLIsNamed() {
         let log = "0124:err:module:import_dll Library d3dx9_43.dll (which is needed by L\"C:\\\\Game\\\\game.exe\") not found"
         let d = LogDiagnosis(log: log)
