@@ -181,12 +181,15 @@ for f in "$WORK"/sources/wine/libs/*/{COPYING,LICENSE,COPYRIGHT}*; do
   [ -f "$f" ] && cp "$f" "$ENG/licenses/wine-libs/$(basename "$(dirname "$f")")-$(basename "$f").txt"
 done
 cp build-engine-d3dmetal.sh manifest-add.py steamwebhelper-wrapper/wrapper.c "$ENG/licenses/build/"
+mkdir -p "$ENG/licenses/build/patches" && cp patches/* "$ENG/licenses/build/patches/"
 cat > "$ENG/licenses/NOTICE.txt" <<TXT
 MaPC engine $VERSION. Third-party software and licenses: THIRD-PARTY-NOTICES.md (this folder).
-Wine (LGPL-2.1+), built unmodified from CodeWeavers' CrossOver $CX_VERSION source: $CX_URL
+Wine (LGPL-2.1+), built from CodeWeavers' CrossOver $CX_VERSION source: $CX_URL
   (sha256 $CX_SHA). That tarball is also published with this engine's release:
   https://github.com/abduzeedo/mapc-site/releases/tag/engine-$VERSION
   The build script is in build/ (build-engine-d3dmetal.sh), with the runtime pins it uses.
+  Modified by MaPC: one change, to dlls/winegstreamer (Media Foundation video decoders can be told per
+  program not to output Direct3D textures). It is applied by build/patches/winegstreamer-d3d-aware.py.
 DXMT v0.80 (MIT), unmodified from $DXMT_URL (sha256 $DXMT_SHA).
 No Apple software is included. DirectX 12 uses Apple's D3DMetal, which MaPC copies from the user's own
   download of Apple's Game Porting Toolkit; the user's use of it is governed by Apple's license.
