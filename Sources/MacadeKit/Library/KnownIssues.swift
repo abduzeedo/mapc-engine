@@ -4,6 +4,7 @@ import Foundation
 public enum KnownIssues {
     public static let builtIn: [String: String] = [
         "epic:Fortnite": "Fortnite uses kernel-level anti-cheat that doesn't run on macOS.",
+        "steam:4150720": "The main character is a video, so she only appears when game videos play: install the free GStreamer runtime (see Settings › Game videos). Keep Graphics on Automatic or D3DMetal, which needs Apple's D3DMetal 4 or newer.",
         "epic:Calluna": "Keep Graphics on Automatic or D3DMetal: MaPC then starts Control's DirectX 12 version. With DXVK the menu shows but the game itself stays black, because some of its shaders can't be translated to Metal.",
     ]
 

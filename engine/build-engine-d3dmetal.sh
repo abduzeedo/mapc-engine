@@ -80,6 +80,9 @@ CLEAN_ENV=(/usr/bin/env -i HOME="$HOME" PATH="$BREW/opt/bison/bin:$BREW/bin:/usr
 if [ "${RESUME:-0}" != 1 ] || [ ! -f "$WORK/build/Makefile" ]; then
   rm -rf "$WORK/sources/wine" "$WORK/build"
   tar -xzf "$CACHE/$CX_NAME" -C "$WORK" sources/wine
+  # Media Foundation video decoders can be told, per program, to deliver frames in system memory instead of as
+  # D3D11 textures, which stay empty on a Mac (Drunken Goddess Reflux's character is a video). See the script.
+  /usr/bin/python3 -I patches/winegstreamer-d3d-aware.py "$WORK/sources/wine"
   mkdir -p "$WORK/build"
   ( cd "$WORK/build" && "${CLEAN_ENV[@]}" \
       CC="clang -arch x86_64" CXX="clang++ -arch x86_64" OBJC="clang -arch x86_64" \
@@ -120,6 +123,9 @@ done
 
 otool -L "$WORK/stage/lib/wine/x86_64-unix/winegstreamer.so" 2>/dev/null | grep -q 'libgstreamer-1.0' \
   || { echo "winegstreamer.so wasn't built against GStreamer; game videos wouldn't play" >&2; exit 1; }
+/usr/bin/python3 -I -c 'import sys; sys.exit("D3DAwareDecoders".encode("utf-16-le") not in open(sys.argv[1], "rb").read())' \
+    "$WORK/stage/lib/wine/x86_64-windows/winegstreamer.dll" \
+  || { echo "winegstreamer.dll lacks the D3DAwareDecoders switch (patches/winegstreamer-d3d-aware.py)" >&2; exit 1; }
 
 # --- 3. Assemble the engine ----------------------------------------------------------------------------
 ENG="$WORK/engine"; rm -rf "$ENG" && mkdir -p "$ENG"

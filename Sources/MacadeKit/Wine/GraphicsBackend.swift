@@ -53,7 +53,9 @@ public enum GraphicsBackend: String, Codable, Sendable, CaseIterable {
     /// that doesn't compile), so the menu draws and the game is black (MaPC 1.1.39, 2026-12-10); it starts its DirectX
     /// 12 program on D3DMetal (`DirectXPicker`). Days Gone (DirectX 11, Unreal Engine 4): on DXVK the world draws
     /// black and only the HUD shows (user report, MaPC 1.1.41, 2026-12-12); CrossOver rates it Runs Great on D3DMetal.
-    public static let d3dMetalGames: Set<String> = ["steam:582160", "epic:Calluna", "steam:1259420"]
+    /// Drunken Goddess Reflux (Unreal Engine): its character is a video, which only shows on the CrossOver-based engine
+    /// (its decoder can be switched to system memory, `MediaFoundationVideo`); a community port runs it on D3DMetal 4.
+    public static let d3dMetalGames: Set<String> = ["steam:582160", "epic:Calluna", "steam:1259420", "steam:4150720"]
 
     /// Extra `WINEDLLOVERRIDES` entries and environment for this backend.
     var overrides: [String] {
