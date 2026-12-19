@@ -20,6 +20,9 @@ private struct FakeEngine {
         if withNtdll {
             try Data().write(to: dir.appendingPathComponent("wine/lib/wine/x86_64-unix/ntdll.so"))
         }
+        let windows = dir.appendingPathComponent("wine/lib/wine/x86_64-windows")
+        try FileManager.default.createDirectory(at: windows, withIntermediateDirectories: true)
+        for dll in ["ntdll.dll", "kernel32.dll"] { try Data().write(to: windows.appendingPathComponent(dll)) }
         if withJSON {
             try #"{"version":"\#(version)","wineVersion":"fake","backends":["dxvk"],"minMacOS":"15.0"}"#
                 .write(to: dir.appendingPathComponent("ENGINE.json"), atomically: true, encoding: .utf8)
