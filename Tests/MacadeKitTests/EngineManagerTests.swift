@@ -13,6 +13,8 @@ private struct FakeEngine {
         let dir = root.appendingPathComponent("src-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir.appendingPathComponent("wine/bin"), withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: dir.appendingPathComponent("wine/lib/wine/x86_64-unix"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent("wine/lib/wine/x86_64-windows"), withIntermediateDirectories: true)
+        try Data().write(to: dir.appendingPathComponent("wine/lib/wine/x86_64-windows/ntdll.dll"))
         let wine = dir.appendingPathComponent("wine/bin/wine")
         try "#!/bin/sh\necho wine-fake\nexit \(wineExit)\n".write(to: wine, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: wine.path)
