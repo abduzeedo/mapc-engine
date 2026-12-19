@@ -68,7 +68,11 @@ public struct Engine: Sendable, Equatable {
     /// Files, relative to the Wine root, without which no Windows program starts. A report showed engine 1.0.1
     /// without `ntdll.so` (something outside MaPC had removed it): `wine` was still there, so the engine looked
     /// installed and every launch failed with "could not load ntdll.so".
-    public static let coreFiles = ["bin/wine", "bin/wineserver", "lib/wine/x86_64-unix/ntdll.so"]
+    /// The Windows half of ntdll counts too: without it Wine stops with "failed to load …/x86_64-unix/ntdll.dll
+    /// error c0000135" (it tries `x86_64-windows/ntdll.dll` first and names its fallback path). Seen on engines
+    /// 2.0.2 and 2.0.3 in a macOS 27.3 report (2026-12-19), where `ntdll.so` was present.
+    public static let coreFiles = ["bin/wine", "bin/wineserver", "lib/wine/x86_64-unix/ntdll.so",
+                                   "lib/wine/x86_64-windows/ntdll.dll", "lib/wine/x86_64-windows/kernel32.dll"]
 
     /// Core files missing from this engine (see `coreFiles`); empty when it's whole.
     public var missingCoreFiles: [String] {

@@ -282,6 +282,20 @@ import Testing
         #expect(ids(LogDiagnosis(log: caught)) == ["engine-damaged"])
     }
 
+    /// Dec 19 report (macOS 27.3): engines 2.0.2 and 2.0.3 stopped at once; ntdll.so was there, the Windows half wasn't usable.
+    @Test func windowsNtdllUnusable() {
+        let log = """
+        [MaPC] Launch 2026-12-19T14:29:17Z engine=2.0.3 wine=11.0, from CrossOver 26.3.0 source environment=steam backend=d3dMetal
+        msync: up and running.
+        wine: failed to load ~/Library/Application Support/MaPC/Engines/2.0.3/wine/lib/wine/x86_64-unix/ntdll.dll error c0000135
+
+        [MaPC] Exit 2026-12-19T14:29:17Z pid=15923 status=1 reason=exit
+        """
+        let d = LogDiagnosis(log: log)
+        #expect(ids(d) == ["engine-damaged"])
+        #expect(d.findings[0].action == .reinstallEngine("2.0.3"))
+    }
+
     /// Oct 30 report: Rosetta gone from a Mac where games ran days before; each log held only the Launch line.
     @Test func rosettaMissing() {
         let log = """
