@@ -53,11 +53,13 @@ public enum GraphicsBackend: String, Codable, Sendable, CaseIterable {
     /// that doesn't compile), so the menu draws and the game is black (MaPC 1.1.39, 2026-12-10); it starts its DirectX
     /// 12 program on D3DMetal (`DirectXPicker`). Days Gone (DirectX 11, Unreal Engine 4): on DXVK the world draws
     /// black and only the HUD shows (user report, MaPC 1.1.41, 2026-12-12); CrossOver rates it Runs Great on D3DMetal.
+    /// Drunken Goddess Reflux (Unreal Engine): its character is a video, which only shows on the CrossOver-based engine
+    /// (its decoder can be switched to system memory, `MediaFoundationVideo`); a community port runs it on D3DMetal 4.
     /// Marvel Rivals (Unreal Engine 5, DirectX 12; Epic and Steam): the probe most likely misses its DirectX 12, which sits deeper
     /// than it looks (`MarvelGame/Marvel/Binaries/Win64`), so it went to DXVK and its launcher drew only white panels,
     /// logging "Cannot create shader resource view" on a render-target-only texture thousands of times (MaPC 1.1.41,
-    /// 2026-12-12). CrossOver runs it on D3DMetal.
-    public static let d3dMetalGames: Set<String> = ["steam:582160", "epic:Calluna", "steam:1259420",
+    /// 2026-12-12). Runs on D3DMetal (owner test, 2026-12-18).
+    public static let d3dMetalGames: Set<String> = ["steam:582160", "epic:Calluna", "steam:1259420", "steam:4150720",
                                                     "epic:575efd0b5dd54429b035ffc8fe2d36d0", "steam:2767030"]
 
     /// Extra `WINEDLLOVERRIDES` entries and environment for this backend.

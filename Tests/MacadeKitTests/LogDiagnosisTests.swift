@@ -166,6 +166,7 @@ import Testing
     @Test func daysGoneResolvesToD3DMetal() {
         #expect(GraphicsBackend.auto.resolved(d3dMetalAvailable: true, dxmtAvailable: true, gameID: "steam:1259420") == .d3dMetal)
         #expect(GraphicsBackend.auto.resolved(d3dMetalAvailable: false, gameID: "steam:1259420") == .dxvk)
+        #expect(GraphicsBackend.auto.resolved(d3dMetalAvailable: true, dxmtAvailable: true, gameID: "steam:4150720") == .d3dMetal)
     }
 
     @Test func marvelRivalsResolvesToD3DMetal() {

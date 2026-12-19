@@ -80,6 +80,9 @@ CLEAN_ENV=(/usr/bin/env -i HOME="$HOME" PATH="$BREW/opt/bison/bin:$BREW/bin:/usr
 if [ "${RESUME:-0}" != 1 ] || [ ! -f "$WORK/build/Makefile" ]; then
   rm -rf "$WORK/sources/wine" "$WORK/build"
   tar -xzf "$CACHE/$CX_NAME" -C "$WORK" sources/wine
+  # Media Foundation video decoders can be told, per program, to deliver frames in system memory instead of as
+  # D3D11 textures, which stay empty on a Mac (Drunken Goddess Reflux's character is a video). See the script.
+  /usr/bin/python3 -I patches/winegstreamer-d3d-aware.py "$WORK/sources/wine"
   mkdir -p "$WORK/build"
   ( cd "$WORK/build" && "${CLEAN_ENV[@]}" \
       CC="clang -arch x86_64" CXX="clang++ -arch x86_64" OBJC="clang -arch x86_64" \
@@ -120,6 +123,9 @@ done
 
 otool -L "$WORK/stage/lib/wine/x86_64-unix/winegstreamer.so" 2>/dev/null | grep -q 'libgstreamer-1.0' \
   || { echo "winegstreamer.so wasn't built against GStreamer; game videos wouldn't play" >&2; exit 1; }
+/usr/bin/python3 -I -c 'import sys; sys.exit("D3DAwareDecoders".encode("utf-16-le") not in open(sys.argv[1], "rb").read())' \
+    "$WORK/stage/lib/wine/x86_64-windows/winegstreamer.dll" \
+  || { echo "winegstreamer.dll lacks the D3DAwareDecoders switch (patches/winegstreamer-d3d-aware.py)" >&2; exit 1; }
 
 # --- 3. Assemble the engine ----------------------------------------------------------------------------
 ENG="$WORK/engine"; rm -rf "$ENG" && mkdir -p "$ENG"
@@ -175,12 +181,15 @@ for f in "$WORK"/sources/wine/libs/*/{COPYING,LICENSE,COPYRIGHT}*; do
   [ -f "$f" ] && cp "$f" "$ENG/licenses/wine-libs/$(basename "$(dirname "$f")")-$(basename "$f").txt"
 done
 cp build-engine-d3dmetal.sh manifest-add.py steamwebhelper-wrapper/wrapper.c "$ENG/licenses/build/"
+mkdir -p "$ENG/licenses/build/patches" && cp patches/* "$ENG/licenses/build/patches/"
 cat > "$ENG/licenses/NOTICE.txt" <<TXT
 MaPC engine $VERSION. Third-party software and licenses: THIRD-PARTY-NOTICES.md (this folder).
-Wine (LGPL-2.1+), built unmodified from CodeWeavers' CrossOver $CX_VERSION source: $CX_URL
+Wine (LGPL-2.1+), built from CodeWeavers' CrossOver $CX_VERSION source: $CX_URL
   (sha256 $CX_SHA). That tarball is also published with this engine's release:
   https://github.com/abduzeedo/mapc-site/releases/tag/engine-$VERSION
   The build script is in build/ (build-engine-d3dmetal.sh), with the runtime pins it uses.
+  Modified by MaPC: one change, to dlls/winegstreamer (Media Foundation video decoders can be told per
+  program not to output Direct3D textures). It is applied by build/patches/winegstreamer-d3d-aware.py.
 DXMT v0.80 (MIT), unmodified from $DXMT_URL (sha256 $DXMT_SHA).
 No Apple software is included. DirectX 12 uses Apple's D3DMetal, which MaPC copies from the user's own
   download of Apple's Game Porting Toolkit; the user's use of it is governed by Apple's license.
