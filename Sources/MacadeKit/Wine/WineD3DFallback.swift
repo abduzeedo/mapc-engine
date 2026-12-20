@@ -14,6 +14,12 @@ import Foundation
 /// implement and calls the NULL it gets back. It crashed that way right after "Retrieving apps and packages list"
 /// on every launch, so RDR2 never started (launcher 1.0.110.3150, 2026-11-17); with nvapi off it signs in, gets its
 /// title list and starts the game. The game itself keeps D3DMetal's nvapi.
+///
+/// Wine keys those overrides on the program's file name only, so every `Launcher.exe` in the bottle gets them.
+/// Warframe's launcher (`Tools/Launcher.exe`) is one: on Wine's Direct3D (OpenGL 4.1 on a Mac, no feature level
+/// 11_0) its check "Checking for D3D11 support on adapter 0" fails with E_FAIL, it shows Quit instead of Play and
+/// never starts `Warframe.x64.exe` (user report, MaPC 1.1.42, 2026-12-19). So the overrides are lifted while one of
+/// `sharesLauncherName`'s games starts, and that launcher gets D3DMetal like the game.
 public struct WineD3DFallback: Sendable {
     static let modules = ["d3d10", "d3d11", "dxgi"]
     static let apps = ["Launcher.exe"]
@@ -23,6 +29,24 @@ public struct WineD3DFallback: Sendable {
     static let marker = ".macade-wine-d3d"
     /// Bump when the overrides change, so bottles set up earlier get them again.
     static let revision = 3
+
+    /// Games with a launcher of their own named `Launcher.exe`, by `Game.id`.
+    static let ownLauncherGames: Set<String> = ["steam:230410"]   // Warframe
+
+    /// Whether `game` starts through a `Launcher.exe` of its own that must keep the bottle's D3DMetal: Warframe from
+    /// Steam, or any copy whose folder has Warframe's launcher (`Tools/Launcher.exe` beside `Warframe.x64.exe`).
+    public static func sharesLauncherName(_ game: Game) -> Bool {
+        if ownLauncherGames.contains(game.id) { return true }
+        guard let path = game.installPath else { return false }
+        let fm = FileManager.default
+        return fm.fileExists(atPath: path.appendingPathComponent("Warframe.x64.exe").path)
+            && fm.fileExists(atPath: path.appendingPathComponent("Tools/Launcher.exe").path)
+    }
+
+    /// Marker contents: engine and revision, and whether the `Launcher.exe` overrides are lifted.
+    static func markerValue(engine: Engine, launcherOverrides: Bool) -> String {
+        "\(engine.version) r\(revision)" + (launcherOverrides ? "" : " launcher-off")
+    }
 
     public let paths: Paths
     public init(paths: Paths) { self.paths = paths }
@@ -62,14 +86,17 @@ public struct WineD3DFallback: Sendable {
     }
 
     /// Installs the fallback when `engine` runs D3DMetal and has Wine's originals; otherwise removes it and puts
-    /// `engine`'s own DLLs back (a DXVK engine needs System32 free for its own DLLs). Call before starting anything in the bottle.
-    public func update(_ kind: BottleKind, engine: Engine) async {
+    /// `engine`'s own DLLs back (a DXVK engine needs System32 free for its own DLLs). Call before starting anything in the bottle,
+    /// with `game` when starting one: for `sharesLauncherName` games the `Launcher.exe` overrides are taken off until
+    /// something else starts.
+    public func update(_ kind: BottleKind, engine: Engine, launching game: Game? = nil) async {
         let bottle = Bottle(kind: kind, paths: paths)
         guard bottle.exists else { return }
         let fm = FileManager.default
         let system32 = bottle.driveC.appendingPathComponent("windows/system32")
         let markerFile = system32.appendingPathComponent(Self.marker)
-        let markerValue = "\(engine.version) r\(Self.revision)"
+        let launcherOverrides = !(game.map(Self.sharesLauncherName) ?? false)
+        let markerValue = Self.markerValue(engine: engine, launcherOverrides: launcherOverrides)
         let stash = Self.stash(in: engine)
         let wanted = engine.supports(.d3dMetal)
             && Self.modules.allSatisfy { fm.fileExists(atPath: stash.appendingPathComponent("\($0).dll").path) }
@@ -85,7 +112,7 @@ public struct WineD3DFallback: Sendable {
                 changed = true
             }
             guard changed || (try? String(contentsOf: markerFile, encoding: .utf8)) != markerValue else { return }
-            await setOverrides(true, engine: engine, bottle: bottle)
+            await setOverrides(launcherOverrides, engine: engine, bottle: bottle)
             try? markerValue.write(to: markerFile, atomically: true, encoding: .utf8)
         } else {
             let installed = fm.fileExists(atPath: markerFile.path)

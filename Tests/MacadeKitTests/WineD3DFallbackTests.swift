@@ -116,4 +116,20 @@ private func dll(marker: String = "Wine builtin DLL", body: String = "wine d3d")
         let env = WineRunner.environment(bottle: bottle, profile: LaunchProfile(), engine: engine, base: [:])
         #expect(env["WINEDLLOVERRIDES"] == "mscoree,mshtml=;winemenubuilder.exe=d;msvcp140,msvcp140_1,msvcp140_2,msvcp140_atomic_wait,vcruntime140,vcruntime140_1,concrt140,vcomp140=n,b")
     }
+
+    /// Warframe's own `Launcher.exe` must not get the Rockstar launcher's Wine Direct3D (2026-12-19 report).
+    @Test func warframeKeepsItsLauncherOnD3DMetal() throws {
+        #expect(WineD3DFallback.sharesLauncherName(Game(store: .steam, storeID: "230410", title: "Warframe", isInstalled: true)))
+        #expect(!WineD3DFallback.sharesLauncherName(Game(store: .steam, storeID: "1174180", title: "Red Dead Redemption 2", isInstalled: true)))
+
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("macade-warframe-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: dir) }
+        try fm.createDirectory(at: dir.appendingPathComponent("Tools"), withIntermediateDirectories: true)
+        try Data().write(to: dir.appendingPathComponent("Tools/Launcher.exe"))
+        let epic = Game(store: .epic, storeID: "unknown", title: "Warframe", isInstalled: true, installPath: dir)
+        #expect(!WineD3DFallback.sharesLauncherName(epic))   // a Launcher.exe alone isn't Warframe
+        try Data().write(to: dir.appendingPathComponent("Warframe.x64.exe"))
+        #expect(WineD3DFallback.sharesLauncherName(epic))
+    }
 }
