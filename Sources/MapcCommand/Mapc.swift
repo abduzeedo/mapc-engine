@@ -97,6 +97,11 @@ public struct Mapc {
         if let recorded, recorded != engine.version {
             FileHandle.standardError.write(Data("mapc: note: MaPC last ran this environment on engine \(recorded).\n".utf8))
         }
+        switch options.bottle {
+        case .steam: await SteamProvider(paths: paths).prepare(engine: engine)
+        case .ea: await LauncherStore(kind: .ea, paths: paths).prepare(engine: engine)
+        default: break
+        }
 
         print("engine \(engine.version), backend \(profile.backend.displayName), environment \(options.bottle.rawValue)")
         let finished = AsyncStream<Int32>.makeStream()

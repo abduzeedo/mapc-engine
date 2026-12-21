@@ -10,10 +10,12 @@ public struct SteamProvider: StoreProvider, Sendable {
 
     /// Games inherit Steam's environment. Many launchers (e.g. CD Projekt's REDlauncher) embed Qt
     /// WebEngine, a Chromium that crashes with GPU compositing under Wine, like Steam's own UI did.
+    /// EA app started by Steam EA games uses Qt Quick (`LauncherStore.eaEnvironment`), which draws a
+    /// Metal layer over CEF unless kept on software rendering.
     static let webEngineEnvironment = [
         "QTWEBENGINE_CHROMIUM_FLAGS": "--disable-gpu --disable-gpu-compositing --in-process-gpu --no-sandbox",
         "QTWEBENGINE_DISABLE_SANDBOX": "1",
-    ]
+    ].merging(LauncherStore.eaEnvironment) { _, ea in ea }
 
     public let kind = StoreKind.steam
     public let paths: Paths
@@ -55,6 +57,8 @@ public struct SteamProvider: StoreProvider, Sendable {
     /// Creates the bottle, downloads Valve's installer and installs Steam silently.
     public func installSteam(engine: Engine) async throws {
         try await BottleManager(paths: paths).ensure(.steam, engine: engine)
+        try await WineMono(paths: paths).ensureInstalled(in: bottle, engine: engine)
+        await EASigningRoots.ensure(in: bottle, engine: engine)
         let (tmp, response) = try await URLSession.shared.download(from: Self.setupURL)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw WineRunnerError.launchFailed("couldn't download the Steam installer") }
         let installer = paths.home.appendingPathComponent("SteamSetup.exe")
@@ -67,6 +71,15 @@ public struct SteamProvider: StoreProvider, Sendable {
     }
 
     // MARK: Launching
+
+    /// What the Steam environment needs before Steam starts: Wine Mono (EA's Steam installer runs a .NET
+    /// custom action and fails with error 1603 without it on engines that don't ship Mono) and the VeriSign
+    /// roots EA's game installers check. Does nothing once they're there.
+    public func prepare(engine: Engine) async {
+        guard bottle.exists else { return }
+        try? await WineMono(paths: paths).ensureInstalled(in: bottle, engine: engine)
+        await EASigningRoots.ensure(in: bottle, engine: engine)
+    }
 
     /// Steam changes its CEF directory between client versions and updates restore Valve's helper,
     /// so the wrapper is re-applied before every launch.
