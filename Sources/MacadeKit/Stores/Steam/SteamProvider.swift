@@ -124,7 +124,9 @@ public struct SteamProvider: StoreProvider, Sendable {
                        onExit: (@Sendable (Int32) -> Void)?) throws -> RunningProcess {
         if arguments.contains("-noverifyfiles") { try ensureWebHelperWrapper(engine: engine) }
         var profile = profile
-        profile.extraEnvironment = Self.webEngineEnvironment.merging(profile.extraEnvironment) { _, user in user }
+        var env = Self.webEngineEnvironment
+        if hasEAApp { env.merge(LauncherStore.eaLauncherEnvironment) { _, ea in ea } }
+        profile.extraEnvironment = env.merging(profile.extraEnvironment) { _, user in user }
         return try runner.run(engine: engine, bottle: bottle, executable: "Steam.exe", arguments: arguments,
                               workingDirectory: bottle.steamDirectory, profile: profile,
                               extraOverrides: Self.overrides, logID: logID, onExit: onExit)

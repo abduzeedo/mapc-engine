@@ -34,8 +34,10 @@ public struct LauncherStore: StoreProvider, Sendable {
     /// variables don't reach it). CEF reads these switches from the app's own command line: it renders in
     /// software, and in-process, since Wine on the Mac doesn't show what CEF's GPU process draws into the app's
     /// window (the page stayed black, though it took clicks). Tested 2026-10-30 on EA app 13.813.
+    static let eaLauncherArguments = ["--disable-gpu", "--disable-gpu-compositing", "--in-process-gpu"]
+
     var launcherArguments: [String] {
-        kind == .ea ? ["--disable-gpu", "--disable-gpu-compositing", "--in-process-gpu"] : []
+        kind == .ea ? Self.eaLauncherArguments : []
     }
 
     /// Qt Quick draws the EA app's window through Direct3D, which on the Mac is a Metal layer over the whole
@@ -43,8 +45,10 @@ public struct LauncherStore: StoreProvider, Sendable {
     /// the window. Qt reads the older `QMLSCENE_DEVICE` first: with only `QT_QUICK_BACKEND`, the app still drew
     /// through Direct3D on the D3DMetal engine (2026-10-30). Games the EA app starts inherit both; they only
     /// change Qt Quick programs.
+    static let eaLauncherEnvironment = ["QT_QUICK_BACKEND": "software", "QMLSCENE_DEVICE": "softwarecontext"]
+
     var launcherEnvironment: [String: String] {
-        kind == .ea ? ["QT_QUICK_BACKEND": "software", "QMLSCENE_DEVICE": "softwarecontext"] : [:]
+        kind == .ea ? Self.eaLauncherEnvironment : [:]
     }
 
     /// The launcher's own executable inside the environment.
