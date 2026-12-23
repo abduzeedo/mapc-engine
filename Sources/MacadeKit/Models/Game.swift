@@ -34,7 +34,7 @@ public struct Game: Identifiable, Codable, Hashable, Sendable {
     /// 0...1 while the store is installing or updating this game.
     public var installProgress: Double?
     /// Another store's launcher the game needs, though a different store sold it: Ubisoft Connect for Ubisoft games
-    /// bought on Epic, the EA app for EA games bought on Epic (which also installs them).
+    /// bought on Epic, and the EA app for EA games bought on Epic (which also installs them) or Steam.
     public var requiredLauncher: StoreKind?
 
     /// Ubisoft Connect starts the game: bought from Ubisoft, or a Ubisoft game bought on Epic. Ubisoft Connect hangs on

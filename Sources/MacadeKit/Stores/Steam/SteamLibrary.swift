@@ -55,12 +55,34 @@ public enum SteamLibrary {
             ? min(1, downloaded / toDownload) : nil
 
         let installDir = state["installdir"]?.string
+        let installPath = installDir.map { steamapps.appendingPathComponent("common/\($0)") }
+        let manifestHasEA = state["InstallScripts"]?.entries?.contains {
+            $0.value.string?.localizedCaseInsensitiveContains("EAappInstaller") == true
+        } ?? false
+        let requiredLauncher: StoreKind? = (manifestHasEA || Self.requiresEAApp(installPath: installPath)) ? .ea : nil
         return Game(
             store: .steam, storeID: appID, title: name, isInstalled: installed,
-            installPath: installDir.map { steamapps.appendingPathComponent("common/\($0)") },
+            installPath: installPath,
             sizeOnDisk: Int64(state["SizeOnDisk"]?.string ?? ""),
             coverURL: artworkURL(appID: appID, "library_600x900.jpg"),
             heroURL: artworkURL(appID: appID, "library_hero.jpg"),
-            installProgress: progress)
+            installProgress: progress,
+            requiredLauncher: requiredLauncher)
+    }
+
+    /// Whether an installed Steam game's folder shows that it starts through the EA app (e.g. STAR WARS Jedi:
+    /// Survivor, which ships Steam's shared EA app redistributable and `EAStore.ini`).
+    public static func requiresEAApp(installPath: URL?) -> Bool {
+        guard let dir = installPath else { return false }
+        let fm = FileManager.default
+        if fm.fileExists(atPath: dir.appendingPathComponent("EAappInstaller_installScript.vdf").path)
+            || fm.fileExists(atPath: dir.appendingPathComponent("Origin/redist/internal/EAappInstaller.exe").path) {
+            return true
+        }
+        if let ini = try? String(contentsOf: dir.appendingPathComponent("EAStore.ini"), encoding: .utf8),
+           ini.localizedCaseInsensitiveContains("StoreName=Steam") {
+            return true
+        }
+        return false
     }
 }

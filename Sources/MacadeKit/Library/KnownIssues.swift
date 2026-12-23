@@ -44,6 +44,12 @@ public enum KnownIssues {
     public static let installsThroughEAApp =
         "Epic sells this game, but the EA app installs and runs it. Install opens the EA app (MaPC sets it up first if needed): sign in, link your Epic account in the EA app's settings if asked, and install it from the EA app's library, where it has an Epic badge. Once installed it shows under EA app in MaPC."
 
+    /// Shown for EA games bought on Steam (`game.store == .steam && game.requiredLauncher == .ea`). Steam's own
+    /// install script runs EA's installer, which fails with error 1603 without Wine Mono, leaving `steam2ea://`
+    /// unregistered. MaPC installs Wine Mono and the EA app into Steam's environment on the first Play.
+    public static let needsSteamEAApp =
+        "This game starts through the EA app, which MaPC installs in Steam's environment the first time you press Play. The first time, sign in to the EA app and link your EA and Steam accounts if asked."
+
     public static func note(for game: Game, remote: [String: String]? = nil, probe: GraphicsProbe? = nil,
                             d3dMetalAvailable: Bool = false, dxmtAvailable: Bool = false) -> String? {
         if let note = remote?[game.id] ?? builtIn[game.id] { return note }
@@ -54,6 +60,7 @@ public enum KnownIssues {
         if let antiCheat = probe?.antiCheat { return antiCheatNote(antiCheat) }
         if probe?.usesDirectX12 == true && !d3dMetalAvailable { return needsDirectX12Engine }
         if probe?.uses32BitDirect3D11 == true && !dxmtAvailable { return needs32BitDirect3D11Engine }
+        if game.store == .steam && game.requiredLauncher == .ea { return needsSteamEAApp }
         return nil
     }
 }
