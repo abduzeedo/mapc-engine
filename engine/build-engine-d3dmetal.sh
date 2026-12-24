@@ -83,6 +83,9 @@ if [ "${RESUME:-0}" != 1 ] || [ ! -f "$WORK/build/Makefile" ]; then
   # Media Foundation video decoders can be told, per program, to deliver frames in system memory instead of as
   # D3D11 textures, which stay empty on a Mac (Drunken Goddess Reflux's character is a video). See the script.
   /usr/bin/python3 -I patches/winegstreamer-d3d-aware.py "$WORK/sources/wine"
+  # macOS 27.3 with a network filter app (LuLu, Microsoft Defender...) reports local port 0 after a non-blocking
+  # connect(); wineserver kept that port and Steam refused its own window's connection (WineHQ bug 60704).
+  /usr/bin/python3 -I patches/wineserver-connect-port.py "$WORK/sources/wine"
   mkdir -p "$WORK/build"
   ( cd "$WORK/build" && "${CLEAN_ENV[@]}" \
       CC="clang -arch x86_64" CXX="clang++ -arch x86_64" OBJC="clang -arch x86_64" \
@@ -188,8 +191,10 @@ Wine (LGPL-2.1+), built from CodeWeavers' CrossOver $CX_VERSION source: $CX_URL
   (sha256 $CX_SHA). That tarball is also published with this engine's release:
   https://github.com/abduzeedo/mapc-site/releases/tag/engine-$VERSION
   The build script is in build/ (build-engine-d3dmetal.sh), with the runtime pins it uses.
-  Modified by MaPC: one change, to dlls/winegstreamer (Media Foundation video decoders can be told per
-  program not to output Direct3D textures). It is applied by build/patches/winegstreamer-d3d-aware.py.
+  Modified by MaPC, by the scripts in build/patches/: dlls/winegstreamer (Media Foundation video decoders
+  can be told per program not to output Direct3D textures; winegstreamer-d3d-aware.py) and server/sock.c
+  (TCP sockets report their real local port on macOS 27.3 with a network filter active;
+  wineserver-connect-port.py).
 DXMT v0.80 (MIT), unmodified from $DXMT_URL (sha256 $DXMT_SHA).
 No Apple software is included. DirectX 12 uses Apple's D3DMetal, which MaPC copies from the user's own
   download of Apple's Game Porting Toolkit; the user's use of it is governed by Apple's license.
