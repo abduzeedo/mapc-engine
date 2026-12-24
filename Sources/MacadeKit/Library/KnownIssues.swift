@@ -29,6 +29,10 @@ public enum KnownIssues {
     public static let needs32BitDirect3D11Engine =
         "This is a 32-bit DirectX 10/11 game. It needs MaPC's extended engine, a free download; without it the game closes right after it starts."
 
+    /// Shown for games that crash on DXVK and run on DXMT (`GraphicsProbe.runsBetterOnDXMT`) while no engine has DXMT.
+    public static let needsDXMTEngine =
+        "This game crashes as it starts with DXVK, MaPC's standard graphics. It runs with DXMT, which comes with MaPC's extended engine, a free download."
+
     /// Shown for games that ship kernel-level anti-cheat (found by `GraphicsProbe`). Not "can't run": some games
     /// use it only for online modes (GTA V's Story Mode runs without its BattlEye).
     public static func antiCheatNote(_ antiCheat: String) -> String {
@@ -60,6 +64,7 @@ public enum KnownIssues {
         if let antiCheat = probe?.antiCheat { return antiCheatNote(antiCheat) }
         if probe?.usesDirectX12 == true && !d3dMetalAvailable { return needsDirectX12Engine }
         if probe?.uses32BitDirect3D11 == true && !dxmtAvailable { return needs32BitDirect3D11Engine }
+        if probe?.runsBetterOnDXMT == true && !dxmtAvailable { return needsDXMTEngine }
         if game.store == .steam && game.requiredLauncher == .ea { return needsSteamEAApp }
         return nil
     }

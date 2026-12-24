@@ -96,6 +96,15 @@ private func fixtureData(_ name: String) throws -> Data {
         #expect(GraphicsBackend.auto.resolved(for: gtaV) == .dxvk)
     }
 
+    /// Need for Speed Hot Pursuit Remastered crashes on DXVK and runs on DXMT, in any store (found by program name).
+    @Test func gamesThatCrashOnDXVKGoToDXMT() {
+        let nfs = GraphicsProbe(has64BitExecutable: true, runsBetterOnDXMT: true)
+        #expect(GraphicsBackend.auto.resolved(for: nfs, d3dMetalAvailable: true, dxmtAvailable: true) == .dxmt)
+        #expect(GraphicsBackend.auto.resolved(for: nfs, dxmtAvailable: false) == .dxvk)   // nothing better installed
+        #expect(GraphicsBackend.dxvk.resolved(for: nfs, dxmtAvailable: true) == .dxvk)    // the user's choice wins
+        #expect(GraphicsBackend.d3dMetal.resolved(for: nfs, d3dMetalAvailable: true, dxmtAvailable: true) == .d3dMetal)
+    }
+
     @Test func d3dMetalGetsCrossOverVariablesFromItsEngine() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("macade-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
