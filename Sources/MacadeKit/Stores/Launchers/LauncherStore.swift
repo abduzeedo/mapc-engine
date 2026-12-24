@@ -60,15 +60,64 @@ public struct LauncherStore: StoreProvider, Sendable {
     }
 
     /// The EA app keeps each version in its own folder, `EA Desktop\<version>\EA Desktop\EADesktop.exe`, and
-    /// makes a junction `EA Desktop\EA Desktop` to the newest. Wine doesn't create that junction (it leaves an
-    /// empty folder), so find the newest version folder ourselves.
+    /// links `EA Desktop\EA Desktop` to the active one. Wine keeps that link as reparse data in the folder's
+    /// `user.WINEREPARSE` attribute; on the Mac side it's an empty folder. Start the version the link names: its
+    /// background service (EABackgroundService, registered through the link) runs that version. The EA app
+    /// downloads an update into a new folder before it switches the link, and EADesktop.exe from that newer
+    /// folder can't talk to the older service: it stops the service, which restarts, again and again, and the
+    /// window never appears. The EA app showed only a Dock icon (2026-12-24, update 13.827 → 13.847). Started
+    /// from the active folder, the EA app opens and switches the link itself. Without a readable link (older
+    /// Wine left none), the newest version folder.
     static func eaExecutable(in bottle: Bottle) -> URL {
         let root = bottle.driveC.appendingPathComponent("Program Files/Electronic Arts/EA Desktop")
         let fm = FileManager.default
+        func exe(_ folder: String) -> URL { root.appendingPathComponent("\(folder)/EA Desktop/EADesktop.exe") }
+        if let active = activeEAVersion(root: root), fm.fileExists(atPath: exe(active).path) { return exe(active) }
         let newest = ((try? fm.contentsOfDirectory(atPath: root.path)) ?? [])
-            .filter { fm.fileExists(atPath: root.appendingPathComponent("\($0)/EA Desktop/EADesktop.exe").path) }
+            .filter { fm.fileExists(atPath: exe($0).path) }
             .max { $0.compare($1, options: .numeric) == .orderedAscending }
-        return root.appendingPathComponent("\(newest ?? "EA Desktop")/EA Desktop/EADesktop.exe")
+        return exe(newest ?? "EA Desktop")
+    }
+
+    /// The version folder the `EA Desktop\EA Desktop` link points to, from Wine's reparse data, if any.
+    static func activeEAVersion(root: URL) -> String? {
+        // Wine names the link's folder `EA Desktop?` on the Mac side (2026-12, CrossOver 26 Wine), so match by prefix.
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+        for name in names where name.hasPrefix("EA Desktop") {
+            let path = root.appendingPathComponent(name).path
+            let size = getxattr(path, "user.WINEREPARSE", nil, 0, 0, 0)
+            guard size > 0 else { continue }
+            var data = Data(count: size)
+            let read = data.withUnsafeMutableBytes { getxattr(path, "user.WINEREPARSE", $0.baseAddress, size, 0, 0) }
+            guard read == size, let target = reparseTarget(data) else { continue }
+            // "13.847.2.6362-1798047568\EA Desktop", relative, or an absolute path ending the same way.
+            let parts = target.split(whereSeparator: { $0 == "\\" || $0 == "/" }).map(String.init)
+            if parts.count >= 2, parts.last == "EA Desktop" { return parts[parts.count - 2] }
+        }
+        return nil
+    }
+
+    /// The target of a Windows symbolic link or junction, from its REPARSE_DATA_BUFFER.
+    static func reparseTarget(_ data: Data) -> String? {
+        let bytes = [UInt8](data)
+        func u16(_ at: Int) -> Int { at + 1 < bytes.count ? Int(bytes[at]) | Int(bytes[at + 1]) << 8 : 0 }
+        guard bytes.count >= 16 else { return nil }
+        let tag = UInt32(u16(0)) | UInt32(u16(2)) << 16
+        let buffer: Int
+        switch tag {
+        case 0xA000_000C: buffer = 20   // IO_REPARSE_TAG_SYMLINK: a Flags field comes before the names
+        case 0xA000_0003: buffer = 16   // IO_REPARSE_TAG_MOUNT_POINT (junction)
+        default: return nil
+        }
+        // Print name first (what Windows shows), then the substitute name.
+        for (offset, length) in [(u16(12), u16(14)), (u16(8), u16(10))] where length > 0 {
+            let start = buffer + offset, end = start + length
+            guard end <= bytes.count else { continue }
+            if let s = String(bytes: bytes[start..<end], encoding: .utf16LittleEndian), !s.isEmpty {
+                return s.hasPrefix(#"\??\"#) ? String(s.dropFirst(4)) : s
+            }
+        }
+        return nil
     }
 
     public var isLauncherInstalled: Bool { FileManager.default.fileExists(atPath: launcherExecutable.path) }
