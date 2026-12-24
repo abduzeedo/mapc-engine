@@ -16,14 +16,18 @@ public struct GraphicsProbe: Codable, Sendable, Equatable {
     /// The game starts through the Rockstar Games Launcher (GTA V, Red Dead Redemption 2, Max Payne 3): its
     /// `Play<Game>.exe` starter is in the folder, or the launcher's installer that ships with the game.
     public var startsThroughRockstarLauncher = false
+    /// The folder holds a program that crashes on DXVK and runs on DXMT (`GraphicsBackend.dxmtExecutables`), found by
+    /// name, so it counts whichever store sold the game.
+    public var runsBetterOnDXMT = false
 
     public init(usesDirectX12: Bool = false, has64BitExecutable: Bool = false, uses32BitDirect3D11: Bool = false,
-                antiCheat: String? = nil, startsThroughRockstarLauncher: Bool = false) {
+                antiCheat: String? = nil, startsThroughRockstarLauncher: Bool = false, runsBetterOnDXMT: Bool = false) {
         self.usesDirectX12 = usesDirectX12
         self.has64BitExecutable = has64BitExecutable
         self.uses32BitDirect3D11 = uses32BitDirect3D11
         self.antiCheat = antiCheat
         self.startsThroughRockstarLauncher = startsThroughRockstarLauncher
+        self.runsBetterOnDXMT = runsBetterOnDXMT
     }
 
     /// The small starters Rockstar's PC games ship (they open the Rockstar Games Launcher, which starts the game),
@@ -77,6 +81,7 @@ public struct GraphicsProbe: Codable, Sendable, Equatable {
                 probe.antiCheat = antiCheat(named: name, isDirectory: values?.isDirectory == true)
             }
             if rockstarStarters.contains(name) { probe.startsThroughRockstarLauncher = true }
+            if GraphicsBackend.dxmtExecutables.contains(name) { probe.runsBetterOnDXMT = true }
             if values?.isDirectory == true {
                 // Installer folders are skipped below, so look for the launcher's installer directly.
                 if name == "installers",

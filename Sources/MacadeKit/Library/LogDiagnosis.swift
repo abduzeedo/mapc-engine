@@ -82,6 +82,11 @@ public struct LogDiagnosis: Equatable, Sendable {
             found.append(Finding(id: id, title: title, detail: detail, action: action, evidence: evidence.map(Self.trim)))
         }
         func line(_ needle: String) -> String? { lines.last { $0.localizedCaseInsensitiveContains(needle) } }
+        // Device errors from the EA app's overlay helper aren't the game's (see `overlayHelperLines`).
+        let overlay = Self.overlayHelperLines(lines)
+        func gameLine(_ needle: String) -> String? {
+            lines.indices.last { !overlay.contains($0) && lines[$0].localizedCaseInsensitiveContains(needle) }.map { lines[$0] }
+        }
 
         // Nothing else in the log matters when Wine itself couldn't start.
         // "failed to load …/ntdll.dll error c0000135": Wine couldn't use lib/wine/x86_64-windows/ntdll.dll (missing,
@@ -99,7 +104,7 @@ public struct LogDiagnosis: Equatable, Sendable {
                 "Windows programs are built for Intel chips, and Rosetta translates them for your Mac. It was removed or never installed, so nothing can start until it's installed again.",
                 .installRosetta, e)
         }
-        if let e = line("Only external memory handle type VK_EXTERNAL_MEMORY_HANDLE_TYPE_MTLBUFFER") {
+        if let e = gameLine("Only external memory handle type VK_EXTERNAL_MEMORY_HANDLE_TYPE_MTLBUFFER") {
             add("vulkan-32bit", "32-bit DirectX 11 can't use Vulkan on a Mac",
                 "The game is 32-bit and asked DXVK (Vulkan) for a DirectX 11 device, which MoltenVK can't create for 32-bit programs. DXMT can.",
                 dxmtAvailable ? .useBackend(.dxmt) : .installExtendedEngine, e)
@@ -129,6 +134,15 @@ public struct LogDiagnosis: Equatable, Sendable {
                 "Some of the game's shaders don't translate from Vulkan to Metal, so objects or effects can be missing. DXMT translates DirectX 11 to Metal directly.",
                 dxmtAvailable ? .useBackend(.dxmt) : .installExtendedEngine, e)
         }
+        // Need for Speed Hot Pursuit Remastered on DXVK reads a null pointer right after it sets up its fullscreen
+        // swap chain, every launch (EA app, 2026-12-23); it runs on DXMT (`GraphicsBackend.dxmtExecutables`). DXVK
+        // names the program in its "Game:" line, so this works for a game started from the EA app's own window too.
+        if launch?.backend == GraphicsBackend.dxvk.rawValue, lines.contains(where: Self.isDXMTGameLine),
+           let e = line("Unhandled page fault") ?? line("page fault on") {
+            add("dxmt-game", "This game crashes with DXVK",
+                "It closes right after it sets up its picture when it runs on DXVK. It runs on DXMT, in MaPC's extended engine.",
+                dxmtAvailable ? .useBackend(.dxmt) : .installExtendedEngine, e)
+        }
         // The Rockstar Games Launcher draws its window with Direct2D, which needs SwapDeviceContextState. DXMT logs it as
         // missing and the launcher shows "failed to initialize" (GTA V from Epic, 2026-11-19). Its log names its folder.
         if let e = line("SwapDeviceContextState"), lines.contains(where: Self.isRockstarLauncherLine) {
@@ -152,7 +166,7 @@ public struct LogDiagnosis: Equatable, Sendable {
                 .none, e)
         }
         if !found.contains(where: { $0.id == "vulkan-32bit" || $0.id == "wined3d-level" }),
-           let e = line("Failed to initialize graphics") ?? line("Failed to create D3D11 device") ?? line("D3D11CoreCreateDevice: Failed") {
+           let e = gameLine("Failed to initialize graphics") ?? gameLine("Failed to create D3D11 device") ?? gameLine("D3D11CoreCreateDevice: Failed") {
             add("no-device", "The game couldn't start its graphics",
                 "Its Direct3D device couldn't be created with the current Graphics option. Try another one.",
                 probe?.uses32BitDirect3D11 == true ? (dxmtAvailable ? .useBackend(.dxmt) : .installExtendedEngine) : .useBackend(.dxvk), e)
@@ -272,6 +286,31 @@ public struct LogDiagnosis: Equatable, Sendable {
     /// A line naming the Rockstar Games Launcher's folder. Wine writes paths with single or doubled backslashes.
     static func isRockstarLauncherLine(_ line: String) -> Bool {
         line.replacingOccurrences(of: #"\\"#, with: #"\"#).localizedCaseInsensitiveContains(#"Rockstar Games\Launcher"#)
+    }
+
+    /// Indices of lines written by the EA app's in-game overlay helper (`IGOProxy32.exe`, `IGOProxy64.exe`): from
+    /// DXVK's "Game:" line naming it to the next "Game:" line. The 32-bit helper can never create a DXVK device
+    /// (32-bit Vulkan on MoltenVK), so every EA game's log has its MTLBUFFER error and "Failed to create D3D11
+    /// device". The EA app keeps running and the game doesn't need it: blaming them sent a 64-bit game that crashed
+    /// for its own reasons to the 32-bit DirectX 11 finding (Need for Speed Hot Pursuit Remastered, 2026-12-23).
+    static func overlayHelperLines(_ lines: [String]) -> Set<Int> {
+        var inHelper = false
+        var result = Set<Int>()
+        for (i, line) in lines.enumerated() {
+            if let name = dxvkGameName(line) { inHelper = name.hasPrefix("igoproxy") }
+            if inHelper { result.insert(i) }
+        }
+        return result
+    }
+
+    /// The program DXVK names when it starts in a process ("info:  Game: NFS11Remastered.exe"), lowercased.
+    static func dxvkGameName(_ line: String) -> String? {
+        guard let range = line.range(of: "info:  Game: ") else { return nil }
+        return line[range.upperBound...].trimmingCharacters(in: .whitespaces).lowercased()
+    }
+
+    static func isDXMTGameLine(_ line: String) -> Bool {
+        dxvkGameName(line).map { GraphicsBackend.dxmtExecutables.contains($0) } ?? false
     }
 
     static func trim(_ line: String) -> String {

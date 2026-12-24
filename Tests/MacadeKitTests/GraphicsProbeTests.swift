@@ -116,6 +116,16 @@ func makePE(machine: UInt16 = 0x8664, imports: [String] = [], delayImports: [Str
         #expect(!GraphicsProbe.scan(other).startsThroughRockstarLauncher)
     }
 
+    /// Need for Speed Hot Pursuit Remastered is found by its program's name, whatever case the store wrote it in.
+    @Test func findsGamesThatRunBetterOnDXMT() throws {
+        let nfs = try gameFolder(["NFS11Remastered.exe": big(makePE(imports: ["d3d11.dll"]))])
+        defer { try? FileManager.default.removeItem(at: nfs) }
+        #expect(GraphicsProbe.scan(nfs) == GraphicsProbe(has64BitExecutable: true, runsBetterOnDXMT: true))
+        let other = try gameFolder(["Game.exe": big(makePE(imports: ["d3d11.dll"]))])
+        defer { try? FileManager.default.removeItem(at: other) }
+        #expect(!GraphicsProbe.scan(other).runsBetterOnDXMT)
+    }
+
     /// PUBG keeps BattlEye four folders down, next to its game binary.
     @Test func findsAntiCheatFolders() throws {
         let pubg = try gameFolder(["TslGame/Binaries/Win64/TslGame.exe": big(makePE(imports: ["d3d11.dll"])),

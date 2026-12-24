@@ -16,7 +16,7 @@ public enum GraphicsBackend: String, Codable, Sendable, CaseIterable {
     /// Resolves `.auto` for a game. DXVK (on DXVK-macOS 1.10.3) only reaches Direct3D 11 feature level 11.0
     /// and has no Direct3D 12, so DirectX 12 games go to Apple's D3DMetal whenever an engine provides it.
     /// 32-bit Direct3D 10/11 games go to DXMT, the only backend that can create their device (see `GraphicsProbe`).
-    /// Games in `d3dMetalGames` go to D3DMetal and games in `dxmtGames` go to DXMT. Games that start through
+    /// Games in `d3dMetalGames` go to D3DMetal and games in `dxmtGames` or with a program in `dxmtExecutables` go to DXMT. Games that start through
     /// Ubisoft Connect (`needsUbisoftConnect`) go to D3DMetal, else DXMT: only those come with the CrossOver-based
     /// engine, and Ubisoft Connect hangs at startup on the Wine Staging (DXVK) engine. Everything else stays on DXVK,
     /// which is what the games verified so far were tested with.
@@ -40,12 +40,20 @@ public enum GraphicsBackend: String, Codable, Sendable, CaseIterable {
         if d3dMetalAvailable, let gameID, Self.d3dMetalGames.contains(gameID) { return .d3dMetal }
         if dxmtAvailable && probe?.uses32BitDirect3D11 == true { return .dxmt }
         if dxmtAvailable, let gameID, Self.dxmtGames.contains(gameID) { return .dxmt }
+        if dxmtAvailable && probe?.runsBetterOnDXMT == true { return .dxmt }
         return .dxvk
     }
 
     /// 64-bit DirectX 11 games that run on DXMT but not on DXVK, by `Game.id`. Batman: Arkham Knight: MoltenVK can't
     /// compile about a thousand of its pipelines (Metal rejects the translated shaders), so Batman has no cape.
     public static let dxmtGames: Set<String> = ["epic:Cowbird", "steam:208650"]
+
+    /// 64-bit DirectX 11 games that crash on DXVK and run on DXMT, by program name (lowercased; `GraphicsProbe` finds
+    /// them), for games sold in several stores under IDs that differ (the EA app's are content IDs from the install).
+    /// Need for Speed Hot Pursuit Remastered: on DXVK it reads a null pointer at the same address (0x140C915AC) right
+    /// after it sets up its fullscreen swap chain, every launch, with or without the EA overlay (user report, EA app,
+    /// engine 1.0.1, Apple M3, 2026-12-23). AppleGamingWiki has it running from the EA app on DXMT (CrossOver 26.2).
+    public static let dxmtExecutables: Set<String> = ["nfs11remastered.exe"]
 
     /// Games that go to D3DMetal on Automatic, by `Game.id`. Assassin's Creed Origins (DirectX 11) reaches the menu on
     /// DXMT and crashes a minute or two after entering the game world (user report, MaPC 1.1.13). Control (Epic): on

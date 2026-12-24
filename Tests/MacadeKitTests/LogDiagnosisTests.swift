@@ -22,6 +22,49 @@ import Testing
         #expect(d.launch?.seconds == 21)
     }
 
+    /// Need for Speed Hot Pursuit Remastered from the EA app on engine 1.0.1 (user report, 2026-12-23, shortened). The
+    /// EA overlay's 32-bit helper fails to create its DXVK device in every EA log; that isn't the game's problem.
+    static let nfsHotPursuitLog = """
+    [MaPC] Launch 2026-12-24T04:50:38Z engine=1.0.1 wine=11.18 (Staging) environment=ea backend=dxvk
+    info:  Game: EADesktop.exe
+    info:  D3D11CoreCreateDevice: Using feature level D3D_FEATURE_LEVEL_11_0
+    info:  Game: IGOProxy32.exe
+    info:  D3D11CoreCreateDevice: Using feature level D3D_FEATURE_LEVEL_11_0
+    [mvk-error] VK_ERROR_FEATURE_NOT_PRESENT: vkCreateBuffer(): Only external memory handle type VK_EXTERNAL_MEMORY_HANDLE_TYPE_MTLBUFFER_BIT_EXT and VK_EXTERNAL_MEMORY_HANDLE_TYPE_MTLHEAP_BIT_EXT are supported.
+    err:   D3D11CoreCreateDevice: Failed to create D3D11 device
+    [MaPC] Exit 2026-12-24T05:13:05Z pid=42818 status=0 reason=exit
+    info:  Game: NFS11Remastered.exe
+    info:  D3D11CoreCreateDevice: Using feature level D3D_FEATURE_LEVEL_11_0
+    info:  Setting display mode: 1920x1080@50
+    wine: Unhandled page fault on read access to 0000000000000000 at address 0000000140C915AC (thread 02d0), starting debugger...
+    10e8:err:dbghelp_msc:codeview_process_info Unknown CODEVIEW signature 6e694273 in module L"nfs11remastered"
+    """
+
+    @Test func gameThatCrashesOnDXVKGoesToDXMT() {
+        let d = LogDiagnosis(log: Self.nfsHotPursuitLog, dxmtAvailable: true)
+        #expect(ids(d) == ["dxmt-game"])
+        #expect(d.findings[0].action == .useBackend(.dxmt))
+        #expect(LogDiagnosis(log: Self.nfsHotPursuitLog).findings[0].action == .installExtendedEngine)
+        // On DXMT the same crash is just a crash.
+        let onDXMT = Self.nfsHotPursuitLog.replacingOccurrences(of: "backend=dxvk", with: "backend=dxmt")
+        #expect(ids(LogDiagnosis(log: onDXMT, dxmtAvailable: true)) == ["crash"])
+    }
+
+    @Test func eaOverlayHelperDeviceErrorsAreNotTheGames() {
+        let log = """
+        [MaPC] Launch 2026-12-24T04:33:12Z engine=1.0.1 wine=11.18 (Staging) environment=ea backend=dxvk
+        info:  Game: IGOProxy32.exe
+        [mvk-error] VK_ERROR_FEATURE_NOT_PRESENT: vkCreateBuffer(): Only external memory handle type VK_EXTERNAL_MEMORY_HANDLE_TYPE_MTLBUFFER_BIT_EXT and VK_EXTERNAL_MEMORY_HANDLE_TYPE_MTLHEAP_BIT_EXT are supported.
+        err:   D3D11CoreCreateDevice: Failed to create D3D11 device
+        info:  Game: Game.exe
+        err:   D3D11CoreCreateDevice: Failed to create D3D11 device
+        """
+        #expect(ids(LogDiagnosis(log: log)) == ["no-device"])
+        let overlayOnly = log.split(separator: "\n").dropLast(2).joined(separator: "\n")
+        #expect(ids(LogDiagnosis(log: overlayOnly)).isEmpty)
+        #expect(LogDiagnosis.overlayHelperLines(log.split(separator: "\n").map(String.init)) == [1, 2, 3])
+    }
+
     @Test func direct3D9SharedVideoSurface() {
         // The Lion's Song on DXMT with GStreamer installed: the video decodes, then the shared surface can't be opened.
         let log = """
