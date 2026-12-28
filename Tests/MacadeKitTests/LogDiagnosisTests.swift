@@ -339,6 +339,19 @@ import Testing
         #expect(d.findings[0].action == .reinstallEngine("2.0.3"))
     }
 
+    /// Dec 28 report (MaPC 1.1.22, engine 1.0.1): ntdll.so loaded but the real loader beside it couldn't be started.
+    @Test func wineLoaderMissing() {
+        let log = """
+        [MaPC] Launch 2026-12-28T08:38:15Z engine=1.0.1 wine=11.18 (Staging) environment=steam backend=dxvk
+        wine: could not exec the wine loader
+
+        [MaPC] Exit 2026-12-28T08:38:16Z pid=96865 status=1 reason=exit
+        """
+        let d = LogDiagnosis(log: log)
+        #expect(ids(d) == ["engine-damaged"])
+        #expect(d.findings[0].action == .reinstallEngine("1.0.1"))
+    }
+
     /// Oct 30 report: Rosetta gone from a Mac where games ran days before; each log held only the Launch line.
     @Test func rosettaMissing() {
         let log = """

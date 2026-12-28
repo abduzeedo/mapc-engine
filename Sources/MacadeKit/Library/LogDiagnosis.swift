@@ -91,8 +91,10 @@ public struct LogDiagnosis: Equatable, Sendable {
         // Nothing else in the log matters when Wine itself couldn't start.
         // "failed to load …/ntdll.dll error c0000135": Wine couldn't use lib/wine/x86_64-windows/ntdll.dll (missing,
         // unreadable or not Wine's build), seen on engines 2.0.2/2.0.3 in a macOS 27.3 report (2026-12-19).
+        // "could not exec the wine loader": `bin/wine` loaded ntdll.so but couldn't start `lib/wine/x86_64-unix/wine`
+        // (missing or not executable), engine 1.0.1 in a 2026-12-28 report.
         if let e = line("could not load ntdll.so") ?? lines.last(where: { $0.contains("ntdll.dll error c0000135") })
-            ?? line("\(WineRunnerError.logPrefix) engine") {
+            ?? line("could not exec the wine loader") ?? line("\(WineRunnerError.logPrefix) engine") {
             // Seen with engine 1.0.1: ntdll.so was removed from the engine after it was installed.
             let version = launch?.engine
             add("engine-damaged", "The game engine is damaged",
