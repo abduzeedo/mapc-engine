@@ -138,6 +138,42 @@ private struct FakeToolkit {
         try expectLinked()
     }
 
+    @Test func replacesOnlyWinesPlaceholderNvngxInTheBottle() throws {
+        let fm = FileManager.default
+        let home = fm.temporaryDirectory.appendingPathComponent("macade-ngx-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: home) }
+        let paths = Paths(home: home)
+        let dir = paths.engines.appendingPathComponent("2.0.3")
+        let builtins = dir.appendingPathComponent("wine/lib/wine/x86_64-windows")
+        try fm.createDirectory(at: builtins, withIntermediateDirectories: true)
+        try #"{"version":"2.0.3","wineVersion":"x","backends":["d3dMetal"],"minMacOS":"14.0"}"#
+            .write(to: dir.appendingPathComponent("ENGINE.json"), atomically: true, encoding: .utf8)
+        let engine = try #require(Engine(directory: dir))
+        let bottle = Bottle(kind: .steam, paths: paths)
+        let system32 = bottle.driveC.appendingPathComponent("windows/system32")
+        try fm.createDirectory(at: system32, withIntermediateDirectories: true)
+        let target = system32.appendingPathComponent("nvngx.dll")
+        func pe(_ stub: String) -> Data { Data("MZ".utf8) + Data(count: 0x3e) + Data(stub.utf8) + Data(count: 32) }
+        let placeholder = pe("Wine placeholder DLL"), standIn = pe("Wine builtin DLL") + Data("signed by Apple".utf8)
+
+        try placeholder.write(to: target)
+        D3DMetalStore.placeDLSSStandIn(engine: engine, bottle: bottle)
+        #expect(fm.contents(atPath: target.path) == placeholder)   // engine without nvngx: nothing to put there
+
+        try standIn.write(to: builtins.appendingPathComponent("nvngx.dll"))
+        D3DMetalStore.placeDLSSStandIn(engine: engine, bottle: bottle)
+        #expect(fm.contents(atPath: target.path) == standIn)
+
+        let someoneElses = pe("Some other DLL")
+        try someoneElses.write(to: target)
+        D3DMetalStore.placeDLSSStandIn(engine: engine, bottle: bottle)
+        #expect(fm.contents(atPath: target.path) == someoneElses)
+
+        try fm.removeItem(at: target)
+        D3DMetalStore.placeDLSSStandIn(engine: engine, bottle: bottle)
+        #expect(fm.contents(atPath: target.path) == standIn)
+    }
+
     /// Opt-in: imports real D3DMetal from a Game Porting Toolkit disk image or folder and links it into a copy
     /// of an installed engine. `MACADE_GPTK=/path/to/toolkit.dmg MACADE_GPTK_ENGINE=/path/to/engine swift test`
     @Test(.enabled(if: ProcessInfo.processInfo.environment["MACADE_GPTK"] != nil))

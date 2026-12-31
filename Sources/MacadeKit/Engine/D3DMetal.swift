@@ -61,6 +61,30 @@ public struct D3DMetalStore: Sendable {
     /// Apple's toolkit has no `nvngx.dll` of its own; if a later one does, that one is kept.
     static let dlssAlias = (shim: "nvngx-on-metalfx", name: "nvngx")
 
+    /// Puts the engine's `nvngx.dll` (see `dlssAlias`) in the bottle's System32 where Wine left its placeholder,
+    /// or nothing. Wine only copies builtins into System32 when it creates or updates a bottle, so bottles made
+    /// before the engine had `nvngx` keep the 1 KB placeholder. That's enough for D3DMetal (Wine redirects it to
+    /// the builtin), but NVIDIA's NGX checks the signature of the file at the path it read from `NGXCore\FullPath`
+    /// and refuses the unsigned placeholder ("failed to load NGXCore: -2146885623 (C:\windows\system32\nvngx.dll)",
+    /// Satisfactory, 2026-12-31), so DLSS stays hidden. Apple's stand-in is signed and passes. Anything else there
+    /// is left alone.
+    public static func placeDLSSStandIn(engine: Engine, bottle: Bottle) {
+        let fm = FileManager.default
+        let system32 = bottle.driveC.appendingPathComponent("windows/system32")
+        let source = engine.wineRoot.appendingPathComponent("lib/wine/x86_64-windows/\(dlssAlias.name).dll")
+        guard fm.fileExists(atPath: system32.path), let data = fm.contents(atPath: source.path) else { return }
+        let target = system32.appendingPathComponent("\(dlssAlias.name).dll")
+        if let current = fm.contents(atPath: target.path) {
+            guard current != data, isWinePlaceholder(current) else { return }
+        }
+        try? data.write(to: target, options: .atomic)
+    }
+
+    /// The stub `wineboot` writes for a builtin: a PE whose DOS stub says "Wine placeholder DLL".
+    static func isWinePlaceholder(_ dll: Data) -> Bool {
+        dll.count > 0x50 && dll[dll.startIndex + 0x40..<dll.startIndex + 0x50].elementsEqual("Wine placeholder".utf8)
+    }
+
     /// The engine files `link` installs: each of `modules` the toolkit has, as itself, plus the DLSS stand-in
     /// under `nvngx` when the toolkit has no `nvngx.dll`. `has` says whether the toolkit has a module.
     static func installNames(has: (String) -> Bool) -> [(source: String, target: String)] {
