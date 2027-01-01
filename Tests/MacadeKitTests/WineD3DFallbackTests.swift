@@ -132,4 +132,52 @@ private func dll(marker: String = "Wine builtin DLL", body: String = "wine d3d")
         try Data().write(to: dir.appendingPathComponent("Warframe.x64.exe"))
         #expect(WineD3DFallback.sharesLauncherName(epic))
     }
+
+    /// A bottle whose marker said r3 but whose registry had lost `nvapi64` (GTA V Enhanced, 2026-12-31): the
+    /// launcher crashed on D3DMetal's nvapi64 after "Retrieving apps and packages list". Only that value is rewritten.
+    @Test func rewritesOnlyMissingOverrides() {
+        let userReg = #"""
+        WINE REGISTRY Version 2
+
+        [Software\\Wine\\AppDefaults\\Launcher.exe\\DllOverrides] 1798000000
+        #time=1db5b7e3c0a1f20
+        "d3d10"="native,builtin"
+        "d3d10_1"="native,builtin"
+        "d3d10core"="native,builtin"
+        "d3d11"="native,builtin"
+        "d3d12"=""
+        "d3d12core"=""
+        "dxgi"="native,builtin"
+        "nvapi"=""
+
+        [Software\\Wine\\Mac Driver] 1798000000
+        "nvapi64"=""
+        """#
+        let current = MacDriver.parse(userReg: userReg, section: WineD3DFallback.userRegSection("Launcher.exe"))
+        #expect(current.count == 8)
+        #expect(WineD3DFallback.missingOverrides(in: current) == ["nvapi64": ""])
+    }
+
+    @Test func overridesFromRegQuery() {
+        let output = """
+        HKEY_CURRENT_USER\\Software\\Wine\\AppDefaults\\Launcher.exe\\DllOverrides
+            d3d10    REG_SZ    native,builtin
+            D3D11    REG_SZ    native,builtin
+            dxgi    REG_SZ    builtin
+            d3d12    REG_SZ    
+            nvapi64    REG_SZ    
+
+        """
+        let missing = WineD3DFallback.missingOverrides(in: MacDriver.parse(regQuery: output))
+        #expect(missing["d3d10"] == nil && missing["d3d11"] == nil && missing["d3d12"] == nil && missing["nvapi64"] == nil)
+        #expect(missing["dxgi"] == "native,builtin")   // wrong order is rewritten
+        #expect(Set(missing.keys) == ["dxgi", "d3d10_1", "d3d10core", "d3d12core", "nvapi"])
+    }
+
+    @Test func unreadableRegistryWritesEverything() {
+        #expect(WineD3DFallback.missingOverrides(in: nil) == WineD3DFallback.overrideValues)
+        #expect(WineD3DFallback.overrideValues["nvapi64"] == "")
+        #expect(WineD3DFallback.overrideValues.count == 9)
+        #expect(WineD3DFallback.userRegSection("Launcher.exe") == #"[Software\\Wine\\AppDefaults\\Launcher.exe\\DllOverrides]"#)
+    }
 }

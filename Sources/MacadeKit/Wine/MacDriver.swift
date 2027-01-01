@@ -38,7 +38,12 @@ public enum MacDriver {
     /// The key's string values in a bottle's `user.reg` (what the next wineserver loads). Empty when the key is
     /// missing. Values of other types (dword, hex) are left out, so they count as unset.
     public static func parse(userReg text: String) -> [String: String] {
-        guard let header = sectionStart(in: text) else { return [:] }
+        parse(userReg: text, section: userRegSection)
+    }
+
+    /// The string values of `section` (a `user.reg` header such as `[Software\\Wine\\Mac Driver]`) in `text`.
+    static func parse(userReg text: String, section: String) -> [String: String] {
+        guard let header = sectionStart(of: section, in: text) else { return [:] }
         var values: [String: String] = [:]
         // isNewline: "\r\n" is one Character, so splitting on "\n" alone would join such lines.
         for line in text[header...].split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).dropFirst() {
@@ -63,9 +68,9 @@ public enum MacDriver {
     }
 
     /// The header line `[Software\\Wine\\Mac Driver] <time>`, at the start of a line.
-    private static func sectionStart(in text: String) -> String.Index? {
+    private static func sectionStart(of section: String, in text: String) -> String.Index? {
         var from = text.startIndex
-        while let r = text.range(of: userRegSection, options: .caseInsensitive, range: from..<text.endIndex) {
+        while let r = text.range(of: section, options: .caseInsensitive, range: from..<text.endIndex) {
             if r.lowerBound == text.startIndex || text[text.index(before: r.lowerBound)].isNewline { return r.lowerBound }
             from = r.upperBound
         }
