@@ -16,9 +16,11 @@ and the engines load it from `/Library/Frameworks/GStreamer.framework`.
 
 - **Wine in engine 2.x** is built by us from CodeWeavers' CrossOver 26.3.0 source
   (`crossover-sources-26.3.0.tar.gz`). That tarball and our build script are published next to the engine on its
-  GitHub release (https://github.com/abduzeedo/mapc-site/releases). Since engine 2.0.3 the build modifies one part
-  of Wine, `dlls/winegstreamer` (its video decoders can be told per program not to output Direct3D textures); the
-  change is made by `build/patches/winegstreamer-d3d-aware.py`, shipped with the engine and the build scripts.
+  GitHub release (https://github.com/abduzeedo/mapc-site/releases). Since engine 2.0.3 the build modifies parts
+  of Wine with the scripts in `build/patches/`, shipped with the engine and the build scripts: `dlls/winegstreamer`
+  (its video decoders can be told per program not to output Direct3D textures; `winegstreamer-d3d-aware.py`) and,
+  since engine 2.0.4, `server/sock.c` (TCP sockets get their real local port on macOS 27.3 when a network filter
+  app is running; `wineserver-connect-port.py`).
 - **Wine Staging in engine 1.x** and the **runtime libraries** in both engines (everything under "Runtime libraries"
   below) are Gcenx's macOS builds, version 11.18: https://github.com/Gcenx/macOS_Wine_builds/releases/tag/11.18
   (libraries built with MacPorts; their sources are MacPorts' distfiles for those versions). Published next to each
