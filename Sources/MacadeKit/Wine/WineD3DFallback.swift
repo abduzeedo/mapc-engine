@@ -20,6 +20,12 @@ import Foundation
 /// 11_0) its check "Checking for D3D11 support on adapter 0" fails with E_FAIL, it shows Quit instead of Play and
 /// never starts `Warframe.x64.exe` (user report, MaPC 1.1.42, 2026-12-19). So the overrides are lifted while one of
 /// `sharesLauncherName`'s games starts, and that launcher gets D3DMetal like the game.
+///
+/// The overrides are checked against the registry on every launch, not trusted to a marker. A bottle's marker said
+/// r3 while `nvapi64` was missing from its `Launcher.exe` overrides (`nvapi` was there), so the launcher loaded
+/// D3DMetal's nvapi64 and crashed right after "Retrieving apps and packages list" three times in a row (GTA V
+/// Enhanced from Steam, MaPC 1.1.50, engine 2.0.3, D3DMetal 4.0b4, 2026-12-31). The writes weren't checked and the
+/// marker went down anyway, so nothing ever put the value back.
 public struct WineD3DFallback: Sendable {
     static let modules = ["d3d10", "d3d11", "dxgi"]
     static let apps = ["Launcher.exe"]
@@ -111,14 +117,20 @@ public struct WineD3DFallback: Sendable {
                 do { try native.write(to: target, options: .atomic) } catch { return }
                 changed = true
             }
-            guard changed || (try? String(contentsOf: markerFile, encoding: .utf8)) != markerValue else { return }
-            await setOverrides(launcherOverrides, engine: engine, bottle: bottle)
-            try? markerValue.write(to: markerFile, atomically: true, encoding: .utf8)
+            let markerCurrent = (try? String(contentsOf: markerFile, encoding: .utf8)) == markerValue
+            if launcherOverrides {
+                // Writes only what the registry lacks; the marker goes down once every value is there.
+                guard await syncOverrides(engine: engine, bottle: bottle) else { return }
+            } else {
+                guard changed || !markerCurrent else { return }
+                await removeOverrides(engine: engine, bottle: bottle)
+            }
+            if !markerCurrent { try? markerValue.write(to: markerFile, atomically: true, encoding: .utf8) }
         } else {
             let installed = fm.fileExists(atPath: markerFile.path)
             Self.restoreBuiltins(in: system32, engine: engine, replacingFallback: installed)
             guard installed else { return }
-            await setOverrides(false, engine: engine, bottle: bottle)
+            await removeOverrides(engine: engine, bottle: bottle)
             try? fm.removeItem(at: markerFile)
         }
     }
@@ -156,19 +168,57 @@ public struct WineD3DFallback: Sendable {
         return isWineBuild(Data(marked))
     }
 
-    private func setOverrides(_ on: Bool, engine: Engine, bottle: Bottle) async {
+    /// The `DllOverrides` values each of `apps` gets: Wine's Direct3D preferred, the probes turned off ("").
+    static let overrideValues: [String: String] = Dictionary(uniqueKeysWithValues:
+        (modules + ["d3d10_1", "d3d10core"]).map { ($0, "native,builtin") } + disabled.map { ($0, "") })
+
+    static func registryKey(_ app: String) -> String { #"HKCU\Software\Wine\AppDefaults\"# + app + #"\DllOverrides"# }
+    /// The same key as `user.reg` names it: relative to HKCU, backslashes escaped.
+    static func userRegSection(_ app: String) -> String { #"[Software\\Wine\\AppDefaults\\"# + app + #"\\DllOverrides]"# }
+
+    /// The values to write: those `registry` doesn't hold with the same setting (names are case-insensitive, as in
+    /// Wine). All of them when the registry couldn't be read (nil): writing a value it already has changes nothing.
+    static func missingOverrides(in registry: [String: String]?) -> [String: String] {
+        guard let registry else { return overrideValues }
+        let current = Dictionary(registry.map { ($0.key.lowercased(), $0.value) }) { a, _ in a }
+        return overrideValues.filter { current[$0.key.lowercased()] != $0.value }
+    }
+
+    /// One app's overrides now, or nil when they can't be read. A running wineserver holds the registry in memory
+    /// and saves `user.reg` only every few seconds, so it's asked (`reg query`); otherwise `user.reg` is read.
+    private func currentOverrides(_ app: String, engine: Engine, bottle: Bottle, active: Bool) async -> [String: String]? {
+        if active {
+            let env = WineRunner.environment(bottle: bottle, profile: LaunchProfile())
+            guard let r = try? await ProcessRunner.run(engine.wine, ["reg", "query", Self.registryKey(app)], environment: env)
+            else { return nil }
+            // Status 1 is also a missing key (nothing set yet) and a client the wineserver refused: write everything.
+            return r.succeeded ? MacDriver.parse(regQuery: r.output) : nil
+        }
+        guard let data = try? Data(contentsOf: bottle.url.appendingPathComponent("user.reg"), options: .mappedIfSafe) else { return nil }
+        return MacDriver.parse(userReg: String(decoding: data, as: UTF8.self), section: Self.userRegSection(app))
+    }
+
+    /// Makes each app's overrides match `overrideValues`, writing only what's missing and checking each write.
+    /// True when every value is in place.
+    private func syncOverrides(engine: Engine, bottle: Bottle) async -> Bool {
+        let env = WineRunner.environment(bottle: bottle, profile: LaunchProfile())
+        let active = await WineRunner(paths: paths).isBottleActive(engine: engine, bottle: bottle)
+        var ok = true
+        for app in Self.apps {
+            let current = await currentOverrides(app, engine: engine, bottle: bottle, active: active)
+            for (module, order) in Self.missingOverrides(in: current).sorted(by: { $0.key < $1.key }) {
+                let r = try? await ProcessRunner.run(engine.wine, ["reg", "add", Self.registryKey(app), "/v", module, "/d", order, "/f"],
+                                                     environment: env)
+                if r?.succeeded != true { ok = false }
+            }
+        }
+        return ok
+    }
+
+    private func removeOverrides(engine: Engine, bottle: Bottle) async {
         let env = WineRunner.environment(bottle: bottle, profile: LaunchProfile())
         for app in Self.apps {
-            let key = #"HKCU\Software\Wine\AppDefaults\"# + app + #"\DllOverrides"#
-            if on {
-                let values = (Self.modules + ["d3d10_1", "d3d10core"]).map { ($0, "native,builtin") } + Self.disabled.map { ($0, "") }
-                for (module, order) in values {
-                    _ = try? await ProcessRunner.run(engine.wine, ["reg", "add", key, "/v", module, "/d", order, "/f"],
-                                                     environment: env)
-                }
-            } else {
-                _ = try? await ProcessRunner.run(engine.wine, ["reg", "delete", key, "/f"], environment: env)
-            }
+            _ = try? await ProcessRunner.run(engine.wine, ["reg", "delete", Self.registryKey(app), "/f"], environment: env)
         }
     }
 }
