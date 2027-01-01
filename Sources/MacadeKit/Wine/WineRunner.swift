@@ -192,6 +192,7 @@ public struct WineRunner: Sendable {
         catch {
             throw stop(.launchFailed("couldn't set up \(backend.displayName): \(error.localizedDescription)"))
         }
+        if backend == .d3dMetal { D3DMetalStore.placeDLSSStandIn(engine: engine, bottle: bottle) }
         let process = Process()
         process.executableURL = program
         process.arguments = arguments

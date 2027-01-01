@@ -46,6 +46,54 @@ public struct D3DMetalStore: Sendable {
     static let modules = ["d3d10", "d3d11", "d3d12", "dxgi", "atidxx64", "nvapi64", "nvngx", "nvngx-on-metalfx"]
     static let requiredModules: Set = ["d3d11", "d3d12", "dxgi"]
     static let marker = ".macade-d3dmetal"
+    /// Bump when `link` installs differently, so engines linked earlier are linked again.
+    static let linkRevision = 2
+
+    /// D3DMetal's DLSS stand-in, `nvngx-on-metalfx.dll`, calls itself `nvngx.dll` in its export table. Wine looks
+    /// up a builtin, and the unix library behind it, by that internal name, so as `nvngx-on-metalfx` alone it can't
+    /// initialise: D3DMetal loads `C:\windows\system32\nvngx.dll` while creating the device, gets
+    /// ERROR_DLL_INIT_FAILED (1114), keeps reporting the AMD compatibility adapter (VendorId 1002) and never writes
+    /// `HKLM\SOFTWARE\NVIDIA Corporation\Global\NGXCore\FullPath`. Games then hide DLSS ("NVIDIA NGX DLSS requires
+    /// an NVIDIA RTX series graphics card", SR=0), so the MetalFX option did nothing. Installed as `nvngx` too, it
+    /// loads; with `D3DM_ENABLE_METALFX=1` D3DMetal then reports VendorId 10de, writes `FullPath`
+    /// (`C:\windows\system32`) and NGX initialises. Satisfactory (UE 5.6, D3DMetal 4.0b4, engine 2.0.3, M5 Pro,
+    /// 2026-12-30) went from no DLSS to DLSS through MetalFX, at the same frame rate as FSR.
+    /// Apple's toolkit has no `nvngx.dll` of its own; if a later one does, that one is kept.
+    static let dlssAlias = (shim: "nvngx-on-metalfx", name: "nvngx")
+
+    /// Puts the engine's `nvngx.dll` (see `dlssAlias`) in the bottle's System32 where Wine left its placeholder,
+    /// or nothing. Wine only copies builtins into System32 when it creates or updates a bottle, so bottles made
+    /// before the engine had `nvngx` keep the 1 KB placeholder. That's enough for D3DMetal (Wine redirects it to
+    /// the builtin), but NVIDIA's NGX checks the signature of the file at the path it read from `NGXCore\FullPath`
+    /// and refuses the unsigned placeholder ("failed to load NGXCore: -2146885623 (C:\windows\system32\nvngx.dll)",
+    /// Satisfactory, 2026-12-31), so DLSS stays hidden. Apple's stand-in is signed and passes. Anything else there
+    /// is left alone.
+    public static func placeDLSSStandIn(engine: Engine, bottle: Bottle) {
+        let fm = FileManager.default
+        let system32 = bottle.driveC.appendingPathComponent("windows/system32")
+        let source = engine.wineRoot.appendingPathComponent("lib/wine/x86_64-windows/\(dlssAlias.name).dll")
+        guard fm.fileExists(atPath: system32.path), let data = fm.contents(atPath: source.path) else { return }
+        let target = system32.appendingPathComponent("\(dlssAlias.name).dll")
+        if let current = fm.contents(atPath: target.path) {
+            guard current != data, isWinePlaceholder(current) else { return }
+        }
+        try? data.write(to: target, options: .atomic)
+    }
+
+    /// The stub `wineboot` writes for a builtin: a PE whose DOS stub says "Wine placeholder DLL".
+    static func isWinePlaceholder(_ dll: Data) -> Bool {
+        dll.count > 0x50 && dll[dll.startIndex + 0x40..<dll.startIndex + 0x50].elementsEqual("Wine placeholder".utf8)
+    }
+
+    /// The engine files `link` installs: each of `modules` the toolkit has, as itself, plus the DLSS stand-in
+    /// under `nvngx` when the toolkit has no `nvngx.dll`. `has` says whether the toolkit has a module.
+    static func installNames(has: (String) -> Bool) -> [(source: String, target: String)] {
+        var names = modules.filter(has).map { (source: $0, target: $0) }
+        if has(dlssAlias.shim) && !has(dlssAlias.name) {
+            names.append((source: dlssAlias.shim, target: dlssAlias.name))
+        }
+        return names
+    }
 
     /// Apple's download page for the toolkit (free Apple Account sign-in).
     public static let downloadPage = URL(string: "https://developer.apple.com/download/all/?q=game%20porting%20toolkit")!
@@ -154,7 +202,8 @@ public struct D3DMetalStore: Sendable {
         let lib = engine.wineRoot.appendingPathComponent("lib")
         let external = lib.appendingPathComponent("external")
         let marker = external.appendingPathComponent(Self.marker)
-        if (try? String(contentsOf: marker, encoding: .utf8)) == info.version { return }
+        let linked = "\(info.version) r\(Self.linkRevision)"
+        if (try? String(contentsOf: marker, encoding: .utf8)) == linked { return }
         do {
             let fresh = lib.appendingPathComponent("external.new")
             try? fm.removeItem(at: fresh)
@@ -165,9 +214,10 @@ public struct D3DMetalStore: Sendable {
             let windows = lib.appendingPathComponent("wine/x86_64-windows")
             let unix = lib.appendingPathComponent("wine/x86_64-unix")
             try WineD3DFallback.stashOriginals(of: engine)
-            for module in Self.modules {
-                let dll = root.appendingPathComponent("x86_64-windows/\(module).dll")
-                guard fm.fileExists(atPath: dll.path) else { continue }
+            let toolkit = root.appendingPathComponent("x86_64-windows")
+            let names = Self.installNames { fm.fileExists(atPath: toolkit.appendingPathComponent("\($0).dll").path) }
+            for (source, module) in names {
+                let dll = toolkit.appendingPathComponent("\(source).dll")
                 let target = windows.appendingPathComponent("\(module).dll")
                 try? fm.removeItem(at: target)
                 try fm.copyItem(at: dll, to: target)
@@ -176,7 +226,7 @@ public struct D3DMetalStore: Sendable {
                 try? fm.removeItem(at: so)
                 try fm.createSymbolicLink(atPath: so.path, withDestinationPath: "../../external/libd3dshared.dylib")
             }
-            try info.version.write(to: marker, atomically: true, encoding: .utf8)
+            try linked.write(to: marker, atomically: true, encoding: .utf8)
         } catch {
             throw D3DMetalError.copyFailed(error.localizedDescription)
         }
